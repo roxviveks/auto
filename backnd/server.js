@@ -14,7 +14,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin: "*",
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 app.use(express.json({ limit: "200mb" }));
 
 const USERS_FILE = path.join(__dirname, "users.json");
@@ -257,10 +263,13 @@ function getMailSetup() {
   const transporter = nodemailer.createTransport({
     service: "gmail",
     auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
   });
 
   return { transporter, gmailUser: user, emailConnected: true };
 }
+
 // ==========================================
 // 2. CROSS-PLATFORM WHATSAPP CLIENT INITIALIZATION
 // ==========================================
@@ -350,10 +359,10 @@ function cleanStaleLocks(clearEntireAuth = false) {
   try {
     if (clearEntireAuth) {
       if (fs.existsSync(authDir)) {
-        fs.rmSync(authDir, { recursive: true, force: true });
+        fs.rmSync(authDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       }
       if (fs.existsSync(cacheDir)) {
-        fs.rmSync(cacheDir, { recursive: true, force: true });
+        fs.rmSync(cacheDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       }
       return;
     }
@@ -371,8 +380,12 @@ function cleanStaleLocks(clearEntireAuth = false) {
   }
 }
 
-async function initWhatsAppClient({ clearSession = false, forceBundled = false } = {}) {
-  if (isInitializingWA) return;
+async function initWhatsAppClient({
+  clearSession = false,
+  forceBundled = false,
+  forceRestart = false,
+} = {}) {
+  if (isInitializingWA && !forceRestart) return;
   isInitializingWA = true;
   whatsappReady = false;
   latestQrDataUrl = "";
@@ -381,6 +394,9 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
   try {
     if (waClient) {
       try {
+        if (clearSession) {
+          await waClient.logout().catch(() => {});
+        }
         await waClient.destroy();
       } catch {
         // Ignore browser destroy errors
@@ -388,7 +404,8 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
       waClient = null;
     }
 
-    await new Promise((r) => setTimeout(r, 1200));
+    // Wait for Windows file handles on Chrome/Edge profile to release completely
+    await new Promise((r) => setTimeout(r, 1500));
     cleanStaleLocks(clearSession);
 
     const execPath = forceBundled ? null : foundBrowserPath;
@@ -440,13 +457,38 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
       console.log("WhatsApp Client Ready!");
     });
 
+    waClient.on("message", async (msg) => {
+      try {
+        if (!msg.from || msg.from.endsWith("@g.us")) return;
+        const cfg = readJson(CONFIG_FILE, {});
+        if (cfg.autoReply === false) return;
+
+        const text = String(msg.body || "").trim().toUpperCase();
+        if (text === "HI" || text === "HELLO") {
+          await msg.reply(
+            "👋 Welcome to *Saksham Bharti Skill Development Training Center*!\n\nReply with:\n• *COURSES* - Available skill courses\n• *ADDRESS* - Our Delhi training centers"
+          );
+        } else if (text === "COURSES") {
+          await msg.reply(
+            "🎓 *Saksham Bharti Courses:*\n• Basic & Advanced Computer / IT\n• Spoken English & Personality Development\n• Tally & Accounting\n• Retail & Office Management"
+          );
+        } else if (text === "ADDRESS") {
+          await msg.reply(
+            "📍 *Our Four Delhi Training Centers:*\n1. Vikas Nagar (VNC)\n2. Raghubir Nagar (RNC)\n3. Dwarka (SPK)\n4. Nangloi (NC)"
+          );
+        }
+      } catch (err) {
+        console.error("Auto-reply error:", err.message);
+      }
+    });
+
     waClient.on("auth_failure", async (msg) => {
       console.error("WhatsApp Authentication Failure:", msg);
       whatsappReady = false;
       latestQrDataUrl = "";
       waStatusMessage = "Disconnected";
       isInitializingWA = false;
-      setTimeout(() => initWhatsAppClient({ clearSession: true }), 2000);
+      setTimeout(() => initWhatsAppClient({ clearSession: true, forceRestart: true }), 2000);
     });
 
     waClient.on("disconnected", async (reason) => {
@@ -459,7 +501,7 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
         String(reason || "").toUpperCase().includes("UNPAIRED");
       isInitializingWA = false;
       setTimeout(
-        () => initWhatsAppClient({ clearSession: shouldClear }),
+        () => initWhatsAppClient({ clearSession: shouldClear, forceRestart: true }),
         2500
       );
     });
@@ -471,11 +513,10 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
     waStatusMessage = "Disconnected";
     isInitializingWA = false;
 
-    // Fallback to Puppeteer's bundled Chromium if system Chrome/Edge fails
     if (!forceBundled && foundBrowserPath) {
       console.log("Retrying WhatsApp initialization with bundled Chromium...");
       setTimeout(
-        () => initWhatsAppClient({ clearSession, forceBundled: true }),
+        () => initWhatsAppClient({ clearSession, forceBundled: true, forceRestart: true }),
         2000
       );
     }
@@ -485,17 +526,20 @@ async function initWhatsAppClient({ clearSession = false, forceBundled = false }
 }
 
 initWhatsAppClient({ clearSession: false });
-initWhatsAppClient({ clearSession: false });
 
 // ==========================================
 // 3. SERVER-SIDE SVG POSTER GENERATOR FOR AUTO WISHES & VENUE EVENTS
 // ==========================================
 function escapeXml(str) {
-  return String(str || '')
-    .split('&').join('&')
-    .split('<').join('<')
-    .split('>').join('>')
-    .split(String.fromCharCode(34)).join('"');
+  return String(str || "")
+    .split("&")
+    .join("&")
+    .split("<")
+    .join("<")
+    .split(">")
+    .join(">")
+    .split('"')
+    .join("");
 }
 
 function buildAutoWishPosterDataUrl({
@@ -747,7 +791,7 @@ function parseGoogleCalendarIcs(icsText) {
     const sumMatch = block.match(/SUMMARY:(.*)/);
     if (!dtMatch || !sumMatch) continue;
 
-    const rawDate = dtMatch[1]; // YYYYMMDD
+    const rawDate = dtMatch[1];
     const fullDate = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
     const monthDay = `${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
     const summary = sumMatch[1].replace(/\\,/g, ",").trim();
@@ -945,7 +989,6 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
   const channels = cfg.autoWishChannels || { whatsapp: true, email: true };
   let sentCount = 0;
 
-  // 1. Auto Birthday Poster Match (Date + Month same as calendar)
   for (const person of contacts) {
     const dobMonthDay = extractMonthDayFromDob(person.dob);
     if (!dobMonthDay || dobMonthDay !== ist.monthDay) continue;
@@ -978,7 +1021,6 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
     sentCount++;
   }
 
-  // 2. Auto Calendar & NGO Occasion Match (Google Calendar + Next Year Saved NGO Events)
   const allOccasions = await getAllCombinedOccasions(false);
   const todaysOccasions = allOccasions.filter((o) => {
     if (o.date && o.date === ist.fullDate) return true;
@@ -1248,7 +1290,7 @@ app.post("/api/auth/verify-otp", handleForgotOrReset);
 app.post("/api/auth/reset-password", handleForgotOrReset);
 
 // ==========================================
-// 7. STATUS, GMAIL & WHATSAPP SETUP ROUTES
+// 7. STATUS, GMAIL & WHATSAPP SETUP / REMOVE ROUTES
 // ==========================================
 app.get("/api/status", (req, res) => {
   const cfg = readJson(CONFIG_FILE, {});
@@ -1276,58 +1318,117 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-app.post("/api/whatsapp/reconnect", async (req, res) => {
+// WhatsApp Reconnect & Disconnect / Remove Handlers (Supports all route names + POST/DELETE)
+function handleWhatsAppDisconnect(req, res) {
+  console.log("Disconnecting and removing current WhatsApp session...");
+  whatsappReady = false;
+  latestQrDataUrl = "";
+  waStatusMessage = "Disconnected";
+  initWhatsAppClient({ clearSession: true, forceRestart: true });
+  return res.json({
+    ok: true,
+    success: true,
+    whatsappReady: false,
+    waReady: false,
+    whatsappStatus: "Disconnected",
+    message: "WhatsApp removed. Generating new QR code...",
+  });
+}
+
+app.post("/api/whatsapp/reconnect", (req, res) => {
   const resetAuth = req.body?.resetAuth !== false;
-  initWhatsAppClient({ clearSession: resetAuth });
-  res.json({ ok: true, message: "Disconnected" });
+  initWhatsAppClient({ clearSession: resetAuth, forceRestart: true });
+  res.json({ ok: true, success: true, message: "Generating new QR code..." });
 });
 
-app.post("/api/whatsapp/disconnect", async (req, res) => {
-  initWhatsAppClient({ clearSession: true });
-  res.json({ ok: true, message: "Disconnected" });
-});
+app.post("/api/whatsapp/disconnect", handleWhatsAppDisconnect);
+app.post("/api/disconnect-whatsapp", handleWhatsAppDisconnect);
+app.post("/api/whatsapp/logout", handleWhatsAppDisconnect);
+app.post("/api/whatsapp/remove", handleWhatsAppDisconnect);
+app.post("/api/remove-whatsapp", handleWhatsAppDisconnect);
+app.delete("/api/whatsapp/disconnect", handleWhatsAppDisconnect);
+app.delete("/api/whatsapp", handleWhatsAppDisconnect);
 
-app.post("/api/email/connect", async (req, res) => {
-  const gmailUser = String(
-    req.body.gmailUser || req.body.email || ""
-  ).trim();
-  const gmailAppPass = String(
-    req.body.gmailAppPass || req.body.appPassword || ""
-  ).trim();
-
-  if (!gmailUser || !gmailAppPass) {
-    return res
-      .status(400)
-      .json({ error: "Gmail address and App Password are required." });
-  }
-
+// Gmail Connect Handler (Supports all route names + payload field names)
+async function handleEmailConnect(req, res) {
   try {
-    const testTransporter = nodemailer.createTransport({
+    const email = String(
+      req.body.email || req.body.gmailUser || req.body.gmail || req.body.user || ""
+    ).trim();
+    const appPassword = String(
+      req.body.appPassword ||
+        req.body.gmailAppPass ||
+        req.body.password ||
+        req.body.pass ||
+        ""
+    );
+
+    if (!email || !appPassword) {
+      return res.status(400).json({
+        ok: false,
+        success: false,
+        error: "Email and App Password are required.",
+        message: "Email and App Password are required.",
+      });
+    }
+
+    const cleanPassword = appPassword.replace(/\s+/g, "").trim();
+
+    const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
-        user: gmailUser,
-        pass: gmailAppPass.replace(/\s+/g, ""),
+        user: email,
+        pass: cleanPassword,
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
     });
-    await testTransporter.verify();
+
+    await transporter.verify();
 
     const cfg = readJson(CONFIG_FILE, {});
     writeJson(CONFIG_FILE, {
       ...cfg,
-      gmailUser,
-      gmailAppPass,
+      gmailUser: email,
+      gmailAppPass: cleanPassword,
       emailConnected: true,
     });
 
-    res.json({ ok: true, gmailUser, emailStatus: "Connected" });
-  } catch (err) {
-    res
-      .status(400)
-      .json({ error: `Gmail verification failed: ${err.message}` });
-  }
-});
+    console.log("Gmail verified and connected:", email);
+    return res.status(200).json({
+      ok: true,
+      success: true,
+      gmailUser: email,
+      connectedGmail: email,
+      emailConnected: true,
+      emailStatus: "Connected",
+      message: "Gmail verified and connected successfully!",
+    });
+  } catch (error) {
+    console.error("Gmail SMTP Verify Error:", error);
+    const isAuthError = error.code === "EAUTH" || error.responseCode === 535;
+    const msg = isAuthError
+      ? "Invalid Gmail address or 16-character App Password."
+      : `SMTP connection failed: ${error.message}`;
 
-app.post("/api/email/disconnect", (req, res) => {
+    return res.status(isAuthError ? 401 : 500).json({
+      ok: false,
+      success: false,
+      error: msg,
+      message: msg,
+    });
+  }
+}
+
+app.post("/api/connect-gmail", handleEmailConnect);
+app.post("/api/email/connect", handleEmailConnect);
+app.post("/api/email/setup", handleEmailConnect);
+app.post("/api/gmail/connect", handleEmailConnect);
+app.post("/api/config/email", handleEmailConnect);
+
+// Gmail Disconnect / Remove Handler (Supports all route names + POST/DELETE)
+function handleEmailDisconnect(req, res) {
+  console.log("Disconnecting and removing current Gmail account...");
   const cfg = readJson(CONFIG_FILE, {});
   writeJson(CONFIG_FILE, {
     ...cfg,
@@ -1335,8 +1436,26 @@ app.post("/api/email/disconnect", (req, res) => {
     gmailAppPass: "",
     emailConnected: false,
   });
-  res.json({ ok: true, emailStatus: "Disconnected" });
-});
+  return res.json({
+    ok: true,
+    success: true,
+    gmailUser: "",
+    connectedGmail: "",
+    emailConnected: false,
+    emailStatus: "Disconnected",
+    message: "Gmail removed successfully!",
+  });
+}
+
+app.post("/api/email/disconnect", handleEmailDisconnect);
+app.post("/api/disconnect-gmail", handleEmailDisconnect);
+app.post("/api/gmail/disconnect", handleEmailDisconnect);
+app.post("/api/email/remove", handleEmailDisconnect);
+app.post("/api/remove-gmail", handleEmailDisconnect);
+app.post("/api/gmail/remove", handleEmailDisconnect);
+app.delete("/api/email/disconnect", handleEmailDisconnect);
+app.delete("/api/gmail", handleEmailDisconnect);
+app.delete("/api/email", handleEmailDisconnect);
 
 app.post("/api/bot/toggle", (req, res) => {
   const cfg = readJson(CONFIG_FILE, {});
@@ -1389,7 +1508,7 @@ app.get("/api/occasions", async (req, res) => {
 
 app.post("/api/occasions", (req, res) => {
   const title = String(req.body.title || req.body.name || "").trim();
-  const date = String(req.body.date || "").trim(); // YYYY-MM-DD
+  const date = String(req.body.date || "").trim();
   const venue = String(req.body.venue || "").trim();
   const repeatYearly = Boolean(req.body.repeatYearly);
 
