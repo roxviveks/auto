@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1796546324091,
+    "fullName": "vivek sharma",
+    "username": "roxx",
+    "email": "viveksharma001025@gmail.com",
+    "phone": "9650955441",
+    "center": "Vikas Nagar",
+    "passwordHash": "b3282a2f2a28757b3a18ab833de16a9c54518c0b0cf493e3f0a7cf09386f326a",
+    "createdAt": "2026-12-06T08:38:44.091Z"
+  },
+  {
+    "id": 1796744107331,
+    "fullName": "vivek sharma",
+    "username": "vivek_roxx",
+    "email": "viveksharma01025@gmail.com",
+    "phone": "9650955441",
+    "center": "Vikas Nagar (VNC)",
+    "passwordHash": "b3282a2f2a28757b3a18ab833de16a9c54518c0b0cf493e3f0a7cf09386f326a",
+    "createdAt": "2026-12-08T15:35:07.331Z"
+  }
+]

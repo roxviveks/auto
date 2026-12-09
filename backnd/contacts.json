@@ -1,0 +1,98 @@
+[
+  {
+    "id": 1796788539278,
+    "name": "Shyam sharma",
+    "phone": "9958768916",
+    "email": "",
+    "role": "Teacher",
+    "gender": "Male",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "",
+    "dob": "2005-01-01",
+    "createdAt": "2026-12-09T03:55:39.278Z"
+  },
+  {
+    "id": 1796713037252,
+    "name": "Kunal",
+    "phone": "9670086563",
+    "email": "kunalmeooo3@gmail.com",
+    "role": "Student",
+    "gender": "Male",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "",
+    "dob": "2008-09-08",
+    "createdAt": "2026-12-09T03:40:27.112Z"
+  },
+  {
+    "id": 1796712047229,
+    "name": "Rita",
+    "phone": "9319123835",
+    "email": "rita@sakshambharti.org",
+    "role": "Leader",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "",
+    "dob": "1991-11-11",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  },
+  {
+    "id": 1796711670207,
+    "name": "Nikita",
+    "phone": "9717672693",
+    "email": "nikita.sharma@sakshambharti.org",
+    "role": "Teacher",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "IT",
+    "dob": "2007-09-29",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  },
+  {
+    "id": 1796619205390,
+    "name": "vivek",
+    "phone": "9650955441",
+    "email": "viveksharma01025@gmail.com",
+    "role": "Student",
+    "gender": "Male",
+    "center": "Vikas Nagar",
+    "courseOrDept": "Information Technology",
+    "dob": "2008-08-03",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  },
+  {
+    "id": 1796615153492,
+    "name": "muskan",
+    "phone": "7982273121",
+    "email": "anayaroy1318@gmail.com",
+    "role": "Student",
+    "gender": "Male",
+    "center": "Vikas Nagar",
+    "courseOrDept": "Information Technology",
+    "dob": "2009-12-07",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  },
+  {
+    "id": 1796548290867,
+    "name": "muskan",
+    "phone": "7982849842",
+    "email": "viveksharam001025@gmail.com",
+    "role": "Student",
+    "gender": "Male",
+    "center": "Vikas Nagar",
+    "courseOrDept": "Information Technology",
+    "dob": "2009-12-06",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  },
+  {
+    "id": 1796542632751,
+    "name": "vivek sharma",
+    "phone": "+91 9650955441",
+    "email": "viveksharma01025@gmail.com",
+    "role": "Trainee",
+    "gender": "Male",
+    "center": "Vikas Nagar",
+    "courseOrDept": "Information Technology",
+    "dob": "2009-12-06",
+    "createdAt": "2026-12-09T03:42:06.690Z"
+  }
+]

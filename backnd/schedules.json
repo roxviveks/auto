@@ -1,0 +1,81 @@
+[
+  {
+    "id": 1796548356086,
+    "recipients": [
+      {
+        "id": 1796548290867,
+        "name": "muskan",
+        "phone": "7982849842",
+        "email": "viveksharam001025@gmail.com",
+        "dob": "2009-12-06",
+        "role": "Student",
+        "center": "Vikas Nagar",
+        "program": "Information Technology"
+      }
+    ],
+    "message": "Merry Christmas {name}! Wishing our bright student a joyful holiday season. Keep learning, building new skills, and shining bright — Team *Saksham Bharti*.",
+    "roleMessages": {
+      "student": "Merry Christmas {name}! Wishing our bright student a joyful holiday season. Keep learning, building new skills, and shining bright — Team *Saksham Bharti*.",
+      "teacher": "Merry Christmas {name} Ji! Thank you for guiding and empowering our students every day. Wishing you and your family warmth, peace, and happiness — Team *Saksham Bharti*.",
+      "head": "Season's Greetings & Merry Christmas {name} Ji! Your leadership and vision continue to inspire the entire *Saksham Bharti* mission. Wishing you a prosperous and joyful festive season."
+    },
+    "sendAt": "2026-12-25T00:01",
+    "campaignName": "muskan",
+    "channels": {
+      "whatsapp": true,
+      "email": true,
+      "sms": true
+    },
+    "subject": "Merry Christmas {name} from Saksham Bharti!",
+    "status": "pending"
+  },
+  {
+    "id": 1796542774948,
+    "recipients": [
+      {
+        "id": 1796542632751,
+        "name": "vivek sharma",
+        "phone": "+91 9650955441",
+        "email": "viveksharma01025@gmail.com",
+        "dob": "2009-12-06",
+        "role": "Trainee",
+        "center": "Vikas Nagar",
+        "program": "Information Technology"
+      },
+      {
+        "id": 1796541252608,
+        "name": "kunal",
+        "phone": "+91 9670086563",
+        "role": "Trainee",
+        "center": "Vikas Nagar",
+        "program": "Information Technology"
+      }
+    ],
+    "message": "Happy Birthday {name}! Warm wishes from the entire *Saksham Bharti* family. Wishing you a year filled with growth, health, and success!",
+    "sendAt": "2026-12-06T13:10",
+    "campaignName": "All Saksham Contacts",
+    "channels": {
+      "whatsapp": true,
+      "email": true,
+      "sms": true
+    },
+    "subject": "Happy Birthday {name} from Saksham Bharti!",
+    "status": "sent"
+  },
+  {
+    "id": 1796541337925,
+    "recipients": [
+      {
+        "id": 1796541252608,
+        "name": "kunal",
+        "phone": "+91 9670086563",
+        "role": "Trainee",
+        "center": "Vikas Nagar",
+        "program": "Information Technology"
+      }
+    ],
+    "message": "bro ye msg gya to website is working aaj 12:47 pr msg jayega tujhe",
+    "sendAt": "2026-12-06T12:47",
+    "status": "sent"
+  }
+]
