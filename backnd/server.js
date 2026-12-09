@@ -261,25 +261,46 @@ function getMailSetup() {
 
   return { transporter, gmailUser: user, emailConnected: true };
 }
-
 // ==========================================
-// 2. WHATSAPP CLIENT INITIALIZATION
+// 2. CROSS-PLATFORM WHATSAPP CLIENT INITIALIZATION
 // ==========================================
-const possibleBrowsers = [
-  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-  path.join(
-    process.env.LOCALAPPDATA || "",
-    "Google\\Chrome\\Application\\chrome.exe"
-  ),
-  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-  "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-];
+function detectSystemBrowser() {
+  const platform = process.platform;
+  let candidates = [];
 
-const foundBrowserPath = possibleBrowsers.find((p) => p && fs.existsSync(p));
+  if (platform === "win32") {
+    candidates = [
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+      path.join(
+        process.env.LOCALAPPDATA || "",
+        "Google\\Chrome\\Application\\chrome.exe"
+      ),
+      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    ];
+  } else if (platform === "darwin") {
+    candidates = [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ];
+  } else {
+    candidates = [
+      "/usr/bin/google-chrome",
+      "/usr/bin/google-chrome-stable",
+      "/usr/bin/chromium",
+      "/usr/bin/chromium-browser",
+      "/snap/bin/chromium",
+    ];
+  }
+
+  return candidates.find((p) => p && fs.existsSync(p)) || null;
+}
+
+const foundBrowserPath = detectSystemBrowser();
 console.log(
   "Browser executable for WhatsApp:",
-  foundBrowserPath || "Bundled Chromium"
+  foundBrowserPath || "Puppeteer Bundled Chromium"
 );
 
 let waClient = null;
@@ -287,6 +308,41 @@ let whatsappReady = false;
 let latestQrDataUrl = "";
 let waStatusMessage = "Disconnected";
 let isInitializingWA = false;
+
+function ensureInitialStorageFiles() {
+  const users = readJson(USERS_FILE, []);
+  if (!Array.isArray(users) || users.length === 0) {
+    writeJson(USERS_FILE, [
+      {
+        id: 1,
+        fullName: "Saksham Bharti Admin",
+        username: "admin",
+        email: "admin@sakshambharti.org",
+        phone: "",
+        center: "Vikas Nagar (VNC)",
+        passwordHash: hashPassword("admin123"),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    console.log("Default admin created -> Username: admin | Password: admin123");
+  }
+
+  readJson(CONTACTS_FILE, []);
+  readJson(LOGS_FILE, []);
+  readJson(CONFIG_FILE, {
+    autoReply: true,
+    autoPosterWishes: true,
+    googleCalendarSync: true,
+    autoWishTimeHHMM: "09:00",
+    channels: { whatsapp: true, email: true },
+  });
+  readJson(OCCASIONS_FILE, []);
+  readJson(SCHEDULES_FILE, []);
+  readJson(SCHEDULED_JOBS_FILE, []);
+  readJson(AUTO_WISHES_SENT_FILE, {});
+}
+
+ensureInitialStorageFiles();
 
 function cleanStaleLocks(clearEntireAuth = false) {
   const authDir = path.join(__dirname, ".wwebjs_auth");
@@ -301,16 +357,21 @@ function cleanStaleLocks(clearEntireAuth = false) {
       }
       return;
     }
-    const lockFile = path.join(authDir, "session", "SingletonLock");
-    if (fs.existsSync(lockFile)) {
-      fs.unlinkSync(lockFile);
+
+    const lockNames = ["SingletonLock", "SingletonCookie", "SingletonSocket"];
+    const sessionDir = path.join(authDir, "session");
+    for (const file of lockNames) {
+      const target = path.join(sessionDir, file);
+      if (fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
     }
   } catch (err) {
     console.error("Session cleanup warning:", err.message);
   }
 }
 
-async function initWhatsAppClient({ clearSession = false } = {}) {
+async function initWhatsAppClient({ clearSession = false, forceBundled = false } = {}) {
   if (isInitializingWA) return;
   isInitializingWA = true;
   whatsappReady = false;
@@ -330,27 +391,38 @@ async function initWhatsAppClient({ clearSession = false } = {}) {
     await new Promise((r) => setTimeout(r, 1200));
     cleanStaleLocks(clearSession);
 
+    const execPath = forceBundled ? null : foundBrowserPath;
+
     waClient = new Client({
-      authStrategy: new LocalAuth(),
-      qrMaxRetries: 10,
+      authStrategy: new LocalAuth({
+        dataPath: path.join(__dirname, ".wwebjs_auth"),
+      }),
+      qrMaxRetries: 15,
       puppeteer: {
         headless: true,
-        ...(foundBrowserPath ? { executablePath: foundBrowserPath } : {}),
+        protocolTimeout: 120000,
+        ...(execPath ? { executablePath: execPath } : {}),
         args: [
           "--no-sandbox",
           "--disable-setuid-sandbox",
           "--disable-dev-shm-usage",
           "--disable-gpu",
+          "--disable-extensions",
+          "--no-first-run",
+          "--no-default-browser-check",
         ],
       },
     });
 
     waClient.on("qr", async (qr) => {
       try {
-        latestQrDataUrl = await qrcode.toDataURL(qr);
+        latestQrDataUrl = await qrcode.toDataURL(qr, {
+          width: 300,
+          margin: 2,
+        });
         whatsappReady = false;
         waStatusMessage = "Disconnected";
-        console.log("New WhatsApp QR generated.");
+        console.log("New WhatsApp QR generated and ready to scan.");
       } catch (err) {
         console.error("QR generation failed:", err.message);
       }
@@ -397,11 +469,22 @@ async function initWhatsAppClient({ clearSession = false } = {}) {
     console.error("WhatsApp Initialization Error:", err.message);
     whatsappReady = false;
     waStatusMessage = "Disconnected";
+    isInitializingWA = false;
+
+    // Fallback to Puppeteer's bundled Chromium if system Chrome/Edge fails
+    if (!forceBundled && foundBrowserPath) {
+      console.log("Retrying WhatsApp initialization with bundled Chromium...");
+      setTimeout(
+        () => initWhatsAppClient({ clearSession, forceBundled: true }),
+        2000
+      );
+    }
   } finally {
     isInitializingWA = false;
   }
 }
 
+initWhatsAppClient({ clearSession: false });
 initWhatsAppClient({ clearSession: false });
 
 // ==========================================

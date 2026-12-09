@@ -11,7 +11,7 @@ import DeliveryLogsTable from "./components/DeliveryLogsTable";
 import MessageModal from "./components/MessageModal";
 import PosterStudio from "./components/PosterStudio";
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const DELHI_CENTERS = [
   "Vikas Nagar (VNC)",
