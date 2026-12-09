@@ -1,0 +1,488 @@
+const PUBLIC_POSTER_CANDIDATES = [
+  "/poster-template.png",
+  "/poster.png",
+  "/poster-template.jpg",
+  "/poster-template.jpeg",
+  "/poster.jpg",
+  "/posters/poster-template.png",
+  "/posters/poster.png",
+];
+
+const CENTER_PIN_SLOTS = [
+  { xPct: 20.1, yPct: 87.3, maxWPct: 11.2, line1: "Vikas Nagar", line2: "(VNC)" },
+  { xPct: 42.4, yPct: 87.3, maxWPct: 13.5, line1: "Raghubir Nagar", line2: "(RNC)" },
+  { xPct: 65.7, yPct: 87.3, maxWPct: 9.6, line1: "Dwarka", line2: "(SPK)" },
+  { xPct: 85.5, yPct: 87.3, maxWPct: 9.6, line1: "Nangloi", line2: "(NC)" },
+];
+
+export const GRADIENT_THEMES = {
+  sunset_indigo: {
+    id: "sunset_indigo",
+    label: "Indigo & Golden Sunset",
+    topColor: "rgba(59, 66, 158, 0.42)",
+    midColor: "rgba(245, 158, 11, 0.24)",
+    bottomColor: "rgba(251, 146, 60, 0.34)",
+    darkInk: "#061e42",
+    accentRed: "#b91c1c",
+    bodyInk: "#0f172a",
+    brushStart: "rgba(254, 240, 138, 0.3)",
+    brushMid: "rgba(250, 204, 21, 0.94)",
+    brushEnd: "rgba(234, 179, 8, 0.94)",
+    ribbonBg: "#062356",
+    ribbonBorder: "#facc15",
+  },
+  saffron_emerald: {
+    id: "saffron_emerald",
+    label: "Saffron & Emerald Glow",
+    topColor: "rgba(234, 88, 12, 0.34)",
+    midColor: "rgba(254, 243, 199, 0.22)",
+    bottomColor: "rgba(13, 148, 136, 0.34)",
+    darkInk: "#0f2942",
+    accentRed: "#9f1239",
+    bodyInk: "#111827",
+    brushStart: "rgba(254, 215, 170, 0.3)",
+    brushMid: "rgba(251, 191, 36, 0.95)",
+    brushEnd: "rgba(245, 158, 11, 0.95)",
+    ribbonBg: "#0f3d3e",
+    ribbonBorder: "#fde047",
+  },
+  royal_magenta: {
+    id: "royal_magenta",
+    label: "Royal Violet & Rose Gold",
+    topColor: "rgba(79, 70, 229, 0.38)",
+    midColor: "rgba(244, 114, 182, 0.22)",
+    bottomColor: "rgba(251, 191, 36, 0.32)",
+    darkInk: "#1e1b4b",
+    accentRed: "#be123c",
+    bodyInk: "#1e293b",
+    brushStart: "rgba(253, 230, 138, 0.3)",
+    brushMid: "rgba(250, 204, 21, 0.94)",
+    brushEnd: "rgba(217, 119, 6, 0.94)",
+    ribbonBg: "#1e1b4b",
+    ribbonBorder: "#facc15",
+  },
+  ocean_amber: {
+    id: "ocean_amber",
+    label: "Deep Blue & Warm Amber",
+    topColor: "rgba(3, 105, 161, 0.36)",
+    midColor: "rgba(186, 230, 253, 0.22)",
+    bottomColor: "rgba(245, 158, 11, 0.32)",
+    darkInk: "#061e42",
+    accentRed: "#b91c1c",
+    bodyInk: "#0f172a",
+    brushStart: "rgba(254, 240, 138, 0.3)",
+    brushMid: "rgba(250, 204, 21, 0.94)",
+    brushEnd: "rgba(234, 179, 8, 0.94)",
+    ribbonBg: "#0c4a6e",
+    ribbonBorder: "#facc15",
+  },
+  festive_crimson: {
+    id: "festive_crimson",
+    label: "Festive Maroon & Gold",
+    topColor: "rgba(153, 27, 27, 0.32)",
+    midColor: "rgba(254, 249, 195, 0.24)",
+    bottomColor: "rgba(217, 119, 6, 0.35)",
+    darkInk: "#27090e",
+    accentRed: "#991b1b",
+    bodyInk: "#1f2937",
+    brushStart: "rgba(254, 240, 138, 0.3)",
+    brushMid: "rgba(250, 204, 21, 0.95)",
+    brushEnd: "rgba(202, 138, 4, 0.95)",
+    ribbonBg: "#450a0a",
+    ribbonBorder: "#fde047",
+  },
+};
+
+export const OCCASION_GRADIENT_MAP = {
+  new_year: "sunset_indigo",
+  job_fair: "ocean_amber",
+  birthday: "royal_magenta",
+  independence_day: "saffron_emerald",
+  teachers_day: "festive_crimson",
+  general: "sunset_indigo",
+};
+
+let cachedBaseImage = null;
+let cachedBaseSrc = "";
+
+function tryLoadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load ${src}`));
+    img.src = src;
+  });
+}
+
+export async function loadDefaultPublicPoster() {
+  if (cachedBaseImage) {
+    return { img: cachedBaseImage, src: cachedBaseSrc };
+  }
+
+  for (const candidate of PUBLIC_POSTER_CANDIDATES) {
+    try {
+      const img = await tryLoadImage(candidate);
+      cachedBaseImage = img;
+      cachedBaseSrc = candidate;
+      return { img, src: candidate };
+    } catch {
+      // Check next candidate filename in public folder
+    }
+  }
+
+  throw new Error(
+    "Blank poster image not found in auto/public/. Please save it as poster-template.png."
+  );
+}
+
+export function buildPosterSalutation(person) {
+  if (!person) return "Wishing you and your family a very";
+  const name = String(person.name || "Member").trim();
+  const role = String(person.role || "").toLowerCase();
+  const isFemale = String(person.gender || "Male").toLowerCase() === "female";
+  const honorific = isFemale ? "Mam" : "Sir";
+
+  if (role.includes("student") || role.includes("trainee")) {
+    return `Dear ${name}, wishing you a very`;
+  }
+  if (
+    role.includes("leader") ||
+    role.includes("director") ||
+    role.includes("chairman") ||
+    role.includes("head")
+  ) {
+    return `Most Respected ${name} ${honorific},`;
+  }
+  return `Respected ${name} ${honorific},`;
+}
+
+function wrapLines(ctx, text, maxWidth, maxLines = 4) {
+  const words = String(text || "").split(" ");
+  const lines = [];
+  let currentLine = "";
+
+  for (let i = 0; i < words.length; i++) {
+    const testLine = currentLine ? `${currentLine} ${words[i]}` : words[i];
+    if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = words[i];
+      if (lines.length >= maxLines) break;
+    } else {
+      currentLine = testLine;
+    }
+  }
+
+  if (currentLine && lines.length < maxLines) {
+    lines.push(currentLine);
+  }
+  return lines;
+}
+
+function formatBodyParagraphs(rawMessage, person) {
+  const year = String(new Date().getFullYear());
+  const cleaned = String(rawMessage || "")
+    .replace(/^\*?\{salutation\}\*?,?\s*/i, "")
+    .replace(/\{salutation\}/gi, "")
+    .replace(/\{name\}/gi, person?.name || "Member")
+    .replace(/\{year\}/gi, year)
+    .replace(/\*/g, "")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+    .replace(
+      /(Warm Regards|Best Wishes|With Deep Gratitude|Jai Hind),[\s\S]*$/i,
+      ""
+    )
+    .trim();
+
+  const paragraphs = cleaned
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return paragraphs.slice(0, 2);
+}
+
+export async function renderPersonalizedPosterBase64({
+  occasionTitle = "Happy New Year!",
+  rightTitleTop = "Happy",
+  rightTitleBottom = "New Year",
+  rightBadgeValue = String(new Date().getFullYear()),
+  ribbonLine1 = "New Year... New Goals...",
+  ribbonLine2 = "A Stronger Tomorrow",
+  gradientThemeId = "sunset_indigo",
+  message = "",
+  person = null,
+} = {}) {
+  const { img } = await loadDefaultPublicPoster();
+  const theme = GRADIENT_THEMES[gradientThemeId] || GRADIENT_THEMES.sunset_indigo;
+
+  const canvas = document.createElement("canvas");
+  const W = img.naturalWidth || 1536;
+  const H = img.naturalHeight || 1024;
+  canvas.width = W;
+  canvas.height = H;
+
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(img, 0, 0, W, H);
+
+  // Dynamic Background Gradient Tint (Sky & Horizon Band)
+  const grad = ctx.createLinearGradient(0, 0, W, H * 0.78);
+  grad.addColorStop(0, theme.topColor);
+  grad.addColorStop(0.52, theme.midColor);
+  grad.addColorStop(1, theme.bottomColor);
+
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H * 0.78);
+  ctx.restore();
+
+  const s = W / 1536;
+  const yearStr = String(new Date().getFullYear());
+
+  // 1. TOP ORGANIZATION HEADER
+  const headerCenterX = W * 0.49;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.strokeStyle = theme.darkInk;
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.195, H * 0.032);
+  ctx.lineTo(W * 0.195, H * 0.22);
+  ctx.stroke();
+
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `900 ${Math.round(68 * s)}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillText("Saksham Bharti", headerCenterX, H * 0.068);
+
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `700 ${Math.round(40 * s)}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillText("Skill Development Training Center", headerCenterX, H * 0.132);
+
+  const pillW = W * 0.56;
+  const pillH = H * 0.048;
+  ctx.fillStyle = theme.darkInk;
+  ctx.beginPath();
+  ctx.roundRect(
+    headerCenterX - pillW / 2,
+    H * 0.192 - pillH / 2,
+    pillW,
+    pillH,
+    24 * s
+  );
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `600 ${Math.round(22 * s)}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillText(
+    "Empowering Youth  •  Creating Opportunities  •  Building Futures",
+    headerCenterX,
+    H * 0.193
+  );
+
+  // Top-Right Tagline with safe margin so "Grow" never clips
+  ctx.save();
+  ctx.translate(W * 0.855, H * 0.058);
+  ctx.rotate((-5 * Math.PI) / 180);
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `italic 700 ${Math.round(28 * s)}px Georgia, "Times New Roman", serif`;
+  ctx.fillText("Learn • Skill • Grow", 0, 0, W * 0.23);
+
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(-115 * s, 17 * s);
+  ctx.quadraticCurveTo(0, 8 * s, 115 * s, 17 * s);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. LEFT ZONE: GREETING, ACCENT TITLE, BODY & BRUSH RIBBON
+  const leftCenterX = W * 0.215;
+  const leftMaxW = W * 0.365;
+
+  const leadGreeting = person
+    ? buildPosterSalutation(person)
+    : "Wishing you and your family a very";
+
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `italic 700 ${Math.round(29 * s)}px Georgia, "Times New Roman", serif`;
+  ctx.fillText(leadGreeting, leftCenterX, H * 0.285, leftMaxW);
+
+  const resolvedOccasion = String(occasionTitle || "Happy New Year!").replace(
+    /\{year\}/gi,
+    yearStr
+  );
+  ctx.fillStyle = theme.accentRed;
+  ctx.font = `italic 900 ${Math.round(58 * s)}px Georgia, "Times New Roman", serif`;
+  ctx.shadowColor = "rgba(255, 255, 255, 0.95)";
+  ctx.shadowBlur = 8 * s;
+  ctx.fillText(resolvedOccasion, leftCenterX, H * 0.352, leftMaxW);
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 5 * s;
+  ctx.beginPath();
+  ctx.moveTo(leftCenterX - 215 * s, H * 0.405);
+  ctx.quadraticCurveTo(leftCenterX, H * 0.382, leftCenterX + 215 * s, H * 0.402);
+  ctx.stroke();
+
+  const paragraphs = formatBodyParagraphs(message, person);
+  let bodyY = H * 0.48;
+  const bodyFontSize = Math.round(24 * s);
+  ctx.fillStyle = theme.bodyInk;
+  ctx.font = `600 ${bodyFontSize}px "Segoe UI", Arial, sans-serif`;
+
+  paragraphs.forEach((para) => {
+    const lines = wrapLines(ctx, para, leftMaxW, 3);
+    lines.forEach((line) => {
+      ctx.fillText(line, leftCenterX, bodyY);
+      bodyY += bodyFontSize * 1.32;
+    });
+    bodyY += bodyFontSize * 0.55;
+  });
+
+  ctx.save();
+  ctx.translate(W * 0.19, H * 0.705);
+  ctx.rotate((-3 * Math.PI) / 180);
+
+  const brushW = W * 0.31;
+  const brushH = H * 0.095;
+  const brushGrad = ctx.createLinearGradient(-brushW / 2, 0, brushW / 2, 0);
+  brushGrad.addColorStop(0, theme.brushStart);
+  brushGrad.addColorStop(0.15, theme.brushMid);
+  brushGrad.addColorStop(0.85, theme.brushEnd);
+  brushGrad.addColorStop(1, theme.brushStart);
+
+  ctx.fillStyle = brushGrad;
+  ctx.beginPath();
+  ctx.roundRect(-brushW / 2, -brushH / 2, brushW, brushH, 18 * s);
+  ctx.fill();
+
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `italic 600 ${Math.round(22 * s)}px Georgia, serif`;
+  ctx.fillText("With Best Wishes,", 0, -16 * s);
+
+  ctx.font = `italic 800 ${Math.round(29 * s)}px Georgia, serif`;
+  ctx.fillText("Team Saksham Bharti", 0, 18 * s);
+  ctx.restore();
+
+  // 3. RIGHT ZONE: OCCASION STACK, 3D GOLD HIGHLIGHT & RIBBON
+  const rightCenterX = W * 0.83;
+  const rightMaxW = W * 0.255;
+
+  ctx.fillStyle = theme.darkInk;
+  ctx.font = `italic 800 ${Math.round(50 * s)}px Georgia, "Times New Roman", serif`;
+  ctx.fillText(
+    String(rightTitleTop || "Happy").replace(/\{year\}/gi, yearStr),
+    rightCenterX,
+    H * 0.285,
+    rightMaxW
+  );
+  ctx.fillText(
+    String(rightTitleBottom || "New Year").replace(/\{year\}/gi, yearStr),
+    rightCenterX,
+    H * 0.365,
+    rightMaxW
+  );
+
+  const resolvedBadge = String(rightBadgeValue || yearStr).replace(
+    /\{year\}/gi,
+    yearStr
+  );
+  const goldFontSize = Math.round(98 * s);
+  ctx.font = `900 ${goldFontSize}px "Segoe UI", Arial, sans-serif`;
+
+  ctx.fillStyle = "#92400e";
+  ctx.fillText(resolvedBadge, rightCenterX + 4 * s, H * 0.48 + 5 * s, rightMaxW);
+
+  const goldGrad = ctx.createLinearGradient(0, H * 0.41, 0, H * 0.54);
+  goldGrad.addColorStop(0, "#fef08a");
+  goldGrad.addColorStop(0.45, "#f59e0b");
+  goldGrad.addColorStop(0.75, "#b45309");
+  goldGrad.addColorStop(1, "#fde047");
+
+  ctx.fillStyle = goldGrad;
+  ctx.fillText(resolvedBadge, rightCenterX, H * 0.48, rightMaxW);
+
+  ctx.strokeStyle = "#fef9c3";
+  ctx.lineWidth = 2 * s;
+  ctx.strokeText(resolvedBadge, rightCenterX, H * 0.48, rightMaxW);
+
+  ctx.save();
+  ctx.translate(rightCenterX, H * 0.625);
+  ctx.rotate((-4 * Math.PI) / 180);
+
+  const ribW = W * 0.255;
+  const ribH = H * 0.088;
+  ctx.fillStyle = theme.ribbonBg;
+  ctx.beginPath();
+  ctx.roundRect(-ribW / 2, -ribH / 2, ribW, ribH, 12 * s);
+  ctx.fill();
+
+  ctx.strokeStyle = theme.ribbonBorder;
+  ctx.lineWidth = 2.5 * s;
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `italic 700 ${Math.round(21 * s)}px Georgia, serif`;
+  ctx.fillText(
+    String(ribbonLine1 || "New Year... New Goals...").replace(/\{year\}/gi, yearStr),
+    0,
+    -14 * s,
+    ribW * 0.9
+  );
+  ctx.fillText(
+    String(ribbonLine2 || "A Stronger Tomorrow").replace(/\{year\}/gi, yearStr),
+    0,
+    15 * s,
+    ribW * 0.9
+  );
+  ctx.restore();
+
+  // 4. BOTTOM NAVY BANNER
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `italic 700 ${Math.round(27 * s)}px Georgia, serif`;
+  ctx.fillText("Our Four Training Centers", W * 0.5, H * 0.798);
+
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 2.5 * s;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.06, H * 0.798);
+  ctx.lineTo(W * 0.34, H * 0.798);
+  ctx.moveTo(W * 0.66, H * 0.798);
+  ctx.lineTo(W * 0.94, H * 0.798);
+  ctx.stroke();
+
+  CENTER_PIN_SLOTS.forEach((slot) => {
+    const boxX = (W * slot.xPct) / 100;
+    const boxY = (H * slot.yPct) / 100;
+    const boxMaxW = (W * slot.maxWPct) / 100;
+    const pinSize = Math.round(22 * s);
+
+    ctx.fillStyle = "#061e42";
+    ctx.font = `800 ${pinSize}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText(slot.line1, boxX, boxY - pinSize * 0.58, boxMaxW);
+    ctx.fillText(slot.line2, boxX, boxY + pinSize * 0.62, boxMaxW);
+  });
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `italic 700 ${Math.round(27 * s)}px Georgia, serif`;
+  ctx.fillText(
+    "Together, let's build a skilled and self-reliant India.",
+    W * 0.5,
+    H * 0.955
+  );
+
+  ctx.strokeStyle = "#eab308";
+  ctx.lineWidth = 2.5 * s;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.06, H * 0.955);
+  ctx.lineTo(W * 0.24, H * 0.955);
+  ctx.moveTo(W * 0.76, H * 0.955);
+  ctx.lineTo(W * 0.94, H * 0.955);
+  ctx.stroke();
+
+  return canvas.toDataURL("image/jpeg", 0.88);
+}

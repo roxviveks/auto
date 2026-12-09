@@ -1,0 +1,1 @@
+(echo node_modules/& echo .wwebjs_auth/& echo .wwebjs_cache/& echo **/config.json& echo .env) > .gitignore
