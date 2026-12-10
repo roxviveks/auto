@@ -7,36 +7,45 @@ const STUDIO_PRESETS = [
   {
     id: "new_year",
     label: "New Year 2027",
+    templateType: "classic",
     occasionTitle: "Happy New Year!",
     rightTitleTop: "Happy",
     rightTitleBottom: "New Year",
     rightBadgeValue: "2027",
     ribbonLine1: "New Year... New Goals...",
     ribbonLine2: "A Stronger Tomorrow",
+    eventDate: "",
+    eventVenue: "",
     message:
       "May this New Year bring new opportunities, greater success and happiness in your life.\n\nLet us continue our journey together towards a skilled, empowered and brighter future.",
   },
   {
     id: "job_fair",
     label: "Aajeevika Mahotsav",
+    templateType: "event",
     occasionTitle: "Aajeevika Mahotsav!",
     rightTitleTop: "Mega",
     rightTitleBottom: "Job Fair",
     rightBadgeValue: "2027",
     ribbonLine1: "Connecting Youth...",
     ribbonLine2: "With Top Employers",
+    eventDate: "2027-01-12",
+    eventVenue: "Vikas Nagar Center (VNC), Delhi",
     message:
       "We are delighted to invite you to the Swami Vivekananda Aajeevika Mahotsav organized by Saksham Bharti.\n\nPlease carry 2-3 copies of your updated resume and documents for direct interviews.",
   },
   {
     id: "birthday",
     label: "Birthday Wishes",
+    templateType: "classic",
     occasionTitle: "Happy Birthday!",
     rightTitleTop: "Warm",
     rightTitleBottom: "Birthday",
     rightBadgeValue: "Wishes",
     ribbonLine1: "Health, Happiness...",
     ribbonLine2: "& Bright Success",
+    eventDate: "",
+    eventVenue: "",
     message:
       "Warmest birthday wishes from the entire Saksham Bharti family! May this year bring you good health and happiness.\n\nWishing you continued growth, learning and success ahead.",
   },
@@ -44,6 +53,9 @@ const STUDIO_PRESETS = [
 
 export default function PosterStudio({ contacts = [], onSendWithPoster }) {
   const [presetId, setPresetId] = useState("new_year");
+  const [templateType, setTemplateType] = useState(
+    STUDIO_PRESETS[0].templateType
+  );
   const [occasionTitle, setOccasionTitle] = useState(
     STUDIO_PRESETS[0].occasionTitle
   );
@@ -58,6 +70,8 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
   );
   const [ribbonLine1, setRibbonLine1] = useState(STUDIO_PRESETS[0].ribbonLine1);
   const [ribbonLine2, setRibbonLine2] = useState(STUDIO_PRESETS[0].ribbonLine2);
+  const [eventDate, setEventDate] = useState(STUDIO_PRESETS[0].eventDate);
+  const [eventVenue, setEventVenue] = useState(STUDIO_PRESETS[0].eventVenue);
   const [message, setMessage] = useState(STUDIO_PRESETS[0].message);
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
@@ -93,12 +107,15 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
   useEffect(() => {
     let active = true;
     renderPersonalizedPosterBase64({
+      templateType,
       occasionTitle,
       rightTitleTop,
       rightTitleBottom,
       rightBadgeValue,
       ribbonLine1,
       ribbonLine2,
+      eventDate,
+      eventVenue,
       message,
       person: selectedMember,
     })
@@ -116,24 +133,30 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
       active = false;
     };
   }, [
+    templateType,
     occasionTitle,
     rightTitleTop,
     rightTitleBottom,
     rightBadgeValue,
     ribbonLine1,
     ribbonLine2,
+    eventDate,
+    eventVenue,
     message,
     selectedMember,
   ]);
 
   const handleSelectPreset = (p) => {
     setPresetId(p.id);
+    setTemplateType(p.templateType || "classic");
     setOccasionTitle(p.occasionTitle);
     setRightTitleTop(p.rightTitleTop);
     setRightTitleBottom(p.rightTitleBottom);
     setRightBadgeValue(p.rightBadgeValue);
     setRibbonLine1(p.ribbonLine1);
     setRibbonLine2(p.ribbonLine2);
+    setEventDate(p.eventDate || "");
+    setEventVenue(p.eventVenue || "");
     setMessage(p.message);
   };
 
@@ -158,6 +181,7 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
           date: planDate,
           venue: planVenue.trim(),
           repeatYearly,
+          templateType: "event",
         }),
       });
       if (res.ok) {
@@ -166,7 +190,7 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
         setPlanVenue("");
         setRepeatYearly(false);
         setPlanNotice(
-          "Occasion saved! Auto-generated text & poster will be sent automatically on this date."
+          "Occasion saved! Auto-generated text & 4-centres event poster will be sent automatically on this date."
         );
         setTimeout(() => setPlanNotice(""), 4500);
         loadOccasions();
@@ -186,13 +210,14 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
   };
 
   const handleLoadIntoPreview = (occ) => {
+    setTemplateType("event");
     setOccasionTitle(occ.title);
     setRightTitleTop("Saksham");
     setRightTitleBottom("Occasion");
     setRightBadgeValue(occ.badgeText || "Event");
-    setMessage(
-      `${occ.line1}\n\n${occ.line2}${occ.venue ? `\nVenue: ${occ.venue}` : ""}`
-    );
+    setEventDate(occ.date || "");
+    setEventVenue(occ.venue || "");
+    setMessage(`${occ.line1}\n\n${occ.line2}`);
   };
 
   const ngoEvents = savedOccasions.filter((o) => o.source === "NGO Planner");
@@ -222,7 +247,7 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
             Saksham Bharti Poster Studio
           </h2>
           <p style={{ margin: "0 0 0.9rem", color: "#475569", fontSize: "0.82rem" }}>
-            Uses your <code>public/poster-template.png</code> automatically with multi-zone typography.
+            Uses <code>public/poster-template.png</code> for wishes and <code>public/event-template.png</code> for events & NGO occasions.
           </p>
 
           <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
@@ -248,6 +273,26 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
           </div>
 
           <div style={{ display: "grid", gap: "0.65rem", marginBottom: "0.95rem" }}>
+            <div>
+              <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "#334155" }}>
+                Poster Template Design
+              </label>
+              <select
+                value={templateType}
+                onChange={(e) => setTemplateType(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "0.46rem 0.6rem",
+                  borderRadius: "7px",
+                  border: "1px solid #cbd5e1",
+                  marginTop: "0.18rem",
+                }}
+              >
+                <option value="classic">Classic Greeting Poster (Birthday / New Year)</option>
+                <option value="event">4-Centres Event Poster (Aajeevika / NGO Occasion)</option>
+              </select>
+            </div>
+
             <div>
               <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "#334155" }}>
                 Preview Personalization for Member
@@ -341,6 +386,45 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
               </div>
             </div>
 
+            {templateType === "event" && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: "0.45rem" }}>
+                <div>
+                  <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155" }}>
+                    Event Date
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., 12 Jan 2027"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "0.42rem",
+                      borderRadius: "7px",
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155" }}>
+                    Event Venue
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Vikas Nagar (VNC)"
+                    value={eventVenue}
+                    onChange={(e) => setEventVenue(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "0.42rem",
+                      borderRadius: "7px",
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "#334155" }}>
                 Poster Message Text (2 Short Paragraphs)
@@ -430,7 +514,7 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
               Next Year NGO Occasion & Venue Auto-Scheduler
             </h3>
             <p style={{ margin: "0.2rem 0 0", color: "#475569", fontSize: "0.82rem" }}>
-              Enter only Occasion Name, Date, and Venue. Text & poster are generated automatically and dispatched on that date alongside Google Calendar holidays & member birthdays.
+              Enter only Occasion Name, Date, and Venue. Text & 4-centres event poster are generated automatically and dispatched on that date alongside Google Calendar holidays & member birthdays.
             </p>
           </div>
           <span
@@ -583,7 +667,7 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
                     {occ.title}
                   </strong>{" "}
                   <span style={{ fontSize: "0.8rem", color: "#1d4ed8", fontWeight: 700 }}>
-                    • {occ.date}
+                    - {occ.date}
                   </span>
                   {occ.venue && (
                     <div style={{ fontSize: "0.78rem", color: "#475569" }}>

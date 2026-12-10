@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import fs from "fs";
+import fsp from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
@@ -21,35 +22,69 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
-app.use(express.json({ limit: "200mb" }));
+app.use(express.json({ limit: "100mb" }));
 
-const USERS_FILE = path.join(__dirname, "users.json");
-const CONTACTS_FILE = path.join(__dirname, "contacts.json");
-const LOGS_FILE = path.join(__dirname, "logs.json");
-const CONFIG_FILE = path.join(__dirname, "config.json");
-const OCCASIONS_FILE = path.join(__dirname, "occasions.json");
-const SCHEDULES_FILE = path.join(__dirname, "schedules.json");
-const SCHEDULED_JOBS_FILE = path.join(__dirname, "scheduled-jobs.json");
-const AUTO_WISHES_SENT_FILE = path.join(__dirname, "auto-wishes-sent.json");
-const GOOGLE_CAL_CACHE_FILE = path.join(__dirname, "google-calendar-cache.json");
+const FILES = {
+  users: path.join(__dirname, "users.json"),
+  contacts: path.join(__dirname, "contacts.json"),
+  logs: path.join(__dirname, "logs.json"),
+  config: path.join(__dirname, "config.json"),
+  occasions: path.join(__dirname, "occasions.json"),
+  schedules: path.join(__dirname, "schedules.json"),
+  scheduledJobs: path.join(__dirname, "scheduled-jobs.json"),
+  autoWishesSent: path.join(__dirname, "auto-wishes-sent.json"),
+  googleCalCache: path.join(__dirname, "google-calendar-cache.json"),
+};
 
 const GOOGLE_INDIA_HOLIDAYS_ICS =
   "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics";
 
-function readJson(filePath, fallback) {
+// ==========================================
+// 1. IN-MEMORY CACHE + NON-BLOCKING ASYNC DISK WRITES
+// ==========================================
+const dbCache = new Map();
+const writeTimers = new Map();
+
+function loadInitialJson(filePath, fallback) {
   try {
     if (!fs.existsSync(filePath)) {
       fs.writeFileSync(filePath, JSON.stringify(fallback, null, 2));
+      dbCache.set(filePath, fallback);
       return fallback;
     }
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    dbCache.set(filePath, parsed);
+    return parsed;
   } catch {
+    dbCache.set(filePath, fallback);
     return fallback;
   }
 }
 
-function writeJson(filePath, data) {
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+function getStore(filePath, fallback) {
+  if (!dbCache.has(filePath)) {
+    return loadInitialJson(filePath, fallback);
+  }
+  return dbCache.get(filePath);
+}
+
+// Updates RAM immediately (0ms) and writes to disk asynchronously in background
+function setStore(filePath, data) {
+  dbCache.set(filePath, data);
+  if (writeTimers.has(filePath)) {
+    clearTimeout(writeTimers.get(filePath));
+  }
+  const timer = setTimeout(async () => {
+    writeTimers.delete(filePath);
+    try {
+      const tmpFile = `${filePath}.tmp`;
+      await fsp.writeFile(tmpFile, JSON.stringify(data, null, 2), "utf8");
+      await fsp.rename(tmpFile, filePath);
+    } catch (err) {
+      console.error(`Async save error (${path.basename(filePath)}):`, err.message);
+    }
+  }, 250);
+  writeTimers.set(filePath, timer);
 }
 
 function hashPassword(password) {
@@ -72,7 +107,7 @@ function normalizeContact(c, idx = 0) {
 }
 
 function getAllContacts() {
-  const raw = readJson(CONTACTS_FILE, []);
+  const raw = getStore(FILES.contacts, []);
   if (!Array.isArray(raw)) return [];
   return raw.map((item, i) => normalizeContact(item, i));
 }
@@ -97,17 +132,11 @@ function extractMonthDayFromDob(dobStr) {
   const clean = String(dobStr || "").trim();
   if (!clean) return "";
   const ymd = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  if (ymd) {
-    return `${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
-  }
+  if (ymd) return `${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`;
   const dmy = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
-  if (dmy) {
-    return `${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
-  }
+  if (dmy) return `${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
   const md = clean.match(/^(\d{1,2})[-/](\d{1,2})$/);
-  if (md) {
-    return `${md[1].padStart(2, "0")}-${md[2].padStart(2, "0")}`;
-  }
+  if (md) return `${md[1].padStart(2, "0")}-${md[2].padStart(2, "0")}`;
   return "";
 }
 
@@ -191,13 +220,8 @@ function formatMessageForPerson(rawTemplate, person, activeYear) {
   const roleKey = normalizeRoleKey(person.role);
   let raw = String(rawTemplate || "").trim();
 
-  if (!raw) {
-    return buildRoleDefaultMessage(person, activeYear);
-  }
-
-  if (roleKey === "Students") {
-    raw = sanitizeStudentMessage(raw);
-  }
+  if (!raw) return buildRoleDefaultMessage(person, activeYear);
+  if (roleKey === "Students") raw = sanitizeStudentMessage(raw);
 
   const salutation = buildSalutation(person);
   const isFemale = String(person.gender || "Male").toLowerCase() === "female";
@@ -212,12 +236,11 @@ function formatMessageForPerson(rawTemplate, person, activeYear) {
     .replace(/\{year\}/gi, String(activeYear))
     .replace(/\r\n/g, "\n");
 
-  const paragraphs = resolved
+  return resolved
     .split(/\n{2,}/)
     .map((block) => block.trim())
-    .filter(Boolean);
-
-  return paragraphs.join("\n\n");
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 function formatMessageToEmailHtml(messageText) {
@@ -233,12 +256,10 @@ function formatMessageToEmailHtml(messageText) {
       .replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
       .replace(/_([^_\n]+)_/g, "<em>$1</em>");
 
-  const blocks = String(messageText || "")
+  return String(messageText || "")
     .split(/\n{2,}/)
     .map((b) => b.trim())
-    .filter(Boolean);
-
-  return blocks
+    .filter(Boolean)
     .map((block) => {
       const lines = block.split("\n").map(applyInlineFormatting).join("<br/>");
       return `<p style="margin: 0 0 14px 0; line-height: 1.65; color: #0f172a;">${lines}</p>`;
@@ -247,31 +268,57 @@ function formatMessageToEmailHtml(messageText) {
 }
 
 // ==========================================
-// 1. GMAIL TRANSPORTER CONFIGURATION
+// 2. CACHED POOLED GMAIL TRANSPORTER (4X FASTER BULK EMAILS)
 // ==========================================
+let cachedMailKey = "";
+let cachedTransporter = null;
+
+function resetMailTransporter() {
+  if (cachedTransporter) {
+    try {
+      cachedTransporter.close();
+    } catch {
+      // Ignore close error
+    }
+  }
+  cachedTransporter = null;
+  cachedMailKey = "";
+}
+
 function getMailSetup() {
-  const cfg = readJson(CONFIG_FILE, {});
+  const cfg = getStore(FILES.config, {});
   const user = (cfg.gmailUser || process.env.EMAIL_USER || "").trim();
   const pass = (cfg.gmailAppPass || process.env.EMAIL_PASS || "")
     .replace(/\s+/g, "")
     .trim();
 
   if (!user || !pass) {
+    resetMailTransporter();
     return { transporter: null, gmailUser: "", emailConnected: false };
   }
 
-  const transporter = nodemailer.createTransport({
+  const key = `${user}:${pass}`;
+  if (cachedTransporter && cachedMailKey === key) {
+    return { transporter: cachedTransporter, gmailUser: user, emailConnected: true };
+  }
+
+  resetMailTransporter();
+  cachedMailKey = key;
+  cachedTransporter = nodemailer.createTransport({
     service: "gmail",
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
     auth: { user, pass },
     connectionTimeout: 10000,
     greetingTimeout: 10000,
   });
 
-  return { transporter, gmailUser: user, emailConnected: true };
+  return { transporter: cachedTransporter, gmailUser: user, emailConnected: true };
 }
 
 // ==========================================
-// 2. CROSS-PLATFORM WHATSAPP CLIENT INITIALIZATION
+// 3. CROSS-PLATFORM WHATSAPP CLIENT INITIALIZATION
 // ==========================================
 function detectSystemBrowser() {
   const platform = process.platform;
@@ -315,13 +362,12 @@ console.log(
 let waClient = null;
 let whatsappReady = false;
 let latestQrDataUrl = "";
-let waStatusMessage = "Disconnected";
 let isInitializingWA = false;
 
 function ensureInitialStorageFiles() {
-  const users = readJson(USERS_FILE, []);
+  const users = getStore(FILES.users, []);
   if (!Array.isArray(users) || users.length === 0) {
-    writeJson(USERS_FILE, [
+    setStore(FILES.users, [
       {
         id: 1,
         fullName: "Saksham Bharti Admin",
@@ -336,19 +382,19 @@ function ensureInitialStorageFiles() {
     console.log("Default admin created -> Username: admin | Password: admin123");
   }
 
-  readJson(CONTACTS_FILE, []);
-  readJson(LOGS_FILE, []);
-  readJson(CONFIG_FILE, {
+  getStore(FILES.contacts, []);
+  getStore(FILES.logs, []);
+  getStore(FILES.config, {
     autoReply: true,
     autoPosterWishes: true,
     googleCalendarSync: true,
     autoWishTimeHHMM: "09:00",
     channels: { whatsapp: true, email: true },
   });
-  readJson(OCCASIONS_FILE, []);
-  readJson(SCHEDULES_FILE, []);
-  readJson(SCHEDULED_JOBS_FILE, []);
-  readJson(AUTO_WISHES_SENT_FILE, {});
+  getStore(FILES.occasions, []);
+  getStore(FILES.schedules, []);
+  getStore(FILES.scheduledJobs, []);
+  getStore(FILES.autoWishesSent, {});
 }
 
 ensureInitialStorageFiles();
@@ -389,7 +435,6 @@ async function initWhatsAppClient({
   isInitializingWA = true;
   whatsappReady = false;
   latestQrDataUrl = "";
-  waStatusMessage = "Disconnected";
 
   try {
     if (waClient) {
@@ -404,8 +449,7 @@ async function initWhatsAppClient({
       waClient = null;
     }
 
-    // Wait for Windows file handles on Chrome/Edge profile to release completely
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 1200));
     cleanStaleLocks(clearSession);
 
     const execPath = forceBundled ? null : foundBrowserPath;
@@ -425,6 +469,9 @@ async function initWhatsAppClient({
           "--disable-dev-shm-usage",
           "--disable-gpu",
           "--disable-extensions",
+          "--disable-background-networking",
+          "--disable-default-apps",
+          "--disable-sync",
           "--no-first-run",
           "--no-default-browser-check",
         ],
@@ -434,11 +481,10 @@ async function initWhatsAppClient({
     waClient.on("qr", async (qr) => {
       try {
         latestQrDataUrl = await qrcode.toDataURL(qr, {
-          width: 300,
+          width: 260,
           margin: 2,
         });
         whatsappReady = false;
-        waStatusMessage = "Disconnected";
         console.log("New WhatsApp QR generated and ready to scan.");
       } catch (err) {
         console.error("QR generation failed:", err.message);
@@ -453,14 +499,13 @@ async function initWhatsAppClient({
     waClient.on("ready", () => {
       whatsappReady = true;
       latestQrDataUrl = "";
-      waStatusMessage = "Connected";
       console.log("WhatsApp Client Ready!");
     });
 
     waClient.on("message", async (msg) => {
       try {
         if (!msg.from || msg.from.endsWith("@g.us")) return;
-        const cfg = readJson(CONFIG_FILE, {});
+        const cfg = getStore(FILES.config, {});
         if (cfg.autoReply === false) return;
 
         const text = String(msg.body || "").trim().toUpperCase();
@@ -486,7 +531,6 @@ async function initWhatsAppClient({
       console.error("WhatsApp Authentication Failure:", msg);
       whatsappReady = false;
       latestQrDataUrl = "";
-      waStatusMessage = "Disconnected";
       isInitializingWA = false;
       setTimeout(() => initWhatsAppClient({ clearSession: true, forceRestart: true }), 2000);
     });
@@ -495,14 +539,13 @@ async function initWhatsAppClient({
       console.warn("WhatsApp Disconnected:", reason);
       whatsappReady = false;
       latestQrDataUrl = "";
-      waStatusMessage = "Disconnected";
       const shouldClear =
         String(reason || "").toUpperCase().includes("LOGOUT") ||
         String(reason || "").toUpperCase().includes("UNPAIRED");
       isInitializingWA = false;
       setTimeout(
         () => initWhatsAppClient({ clearSession: shouldClear, forceRestart: true }),
-        2500
+        2000
       );
     });
 
@@ -510,7 +553,6 @@ async function initWhatsAppClient({
   } catch (err) {
     console.error("WhatsApp Initialization Error:", err.message);
     whatsappReady = false;
-    waStatusMessage = "Disconnected";
     isInitializingWA = false;
 
     if (!forceBundled && foundBrowserPath) {
@@ -528,7 +570,7 @@ async function initWhatsAppClient({
 initWhatsAppClient({ clearSession: false });
 
 // ==========================================
-// 3. SERVER-SIDE SVG POSTER GENERATOR FOR AUTO WISHES & VENUE EVENTS
+// 4. SERVER-SIDE SVG POSTER GENERATOR FOR AUTO WISHES & 4-CENTRES EVENTS
 // ==========================================
 function escapeXml(str) {
   return String(str || "")
@@ -542,6 +584,24 @@ function escapeXml(str) {
     .join("");
 }
 
+function getEventTemplateDataUri() {
+  const candidates = [
+    path.join(__dirname, "..", "auto", "public", "event-template.png"),
+    path.join(__dirname, "..", "auto", "public", "event-poster.png"),
+    path.join(__dirname, "..", "auto", "public", "event-template.jpg"),
+    path.join(__dirname, "..", "public", "event-template.png"),
+  ];
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      const ext =
+        path.extname(filePath).toLowerCase() === ".jpg" ? "jpeg" : "png";
+      const b64 = fs.readFileSync(filePath).toString("base64");
+      return `data:image/${ext};base64,${b64}`;
+    }
+  }
+  return "";
+}
+
 function buildAutoWishPosterDataUrl({
   person,
   occasionTitle,
@@ -549,11 +609,45 @@ function buildAutoWishPosterDataUrl({
   line1,
   line2,
   venue = "",
+  date = "",
+  useEventTemplate = false,
   bgStart = "#312e81",
   bgMid = "#f59e0b",
   bgEnd = "#ea580c",
 }) {
   const salutation = buildSalutation(person);
+  const eventBg = useEventTemplate ? getEventTemplateDataUri() : "";
+
+  if (eventBg) {
+    const eventSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536" viewBox="0 0 1024 1536">
+        <image href="${eventBg}" x="0" y="0" width="1024" height="1536" />
+        <rect x="520" y="295" width="440" height="44" rx="22" fill="#0b2545" stroke="#f59e0b" stroke-width="2.5" />
+        <text x="740" y="323" text-anchor="middle" fill="#fde047" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="800">SPECIAL EVENT • ${escapeXml(badgeText)}</text>
+
+        <text x="740" y="400" text-anchor="middle" fill="#b91c1c" font-family="Georgia, serif" font-size="44" font-weight="900">${escapeXml(occasionTitle)}</text>
+        <line x1="590" y1="426" x2="890" y2="426" stroke="#d97706" stroke-width="4" />
+
+        <text x="740" y="472" text-anchor="middle" fill="#0b2545" font-family="Georgia, serif" font-style="italic" font-size="24" font-weight="700">${escapeXml(salutation)},</text>
+        <text x="740" y="525" text-anchor="middle" fill="#1e293b" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="600">${escapeXml(line1)}</text>
+        <text x="740" y="560" text-anchor="middle" fill="#1e293b" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="600">${escapeXml(line2)}</text>
+
+        ${
+          date || venue
+            ? `<rect x="515" y="600" width="450" height="84" rx="14" fill="rgba(255,255,255,0.92)" stroke="#1e3a8a" stroke-width="2" />
+               <text x="740" y="632" text-anchor="middle" fill="#0b2545" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">${date ? `Date: ${escapeXml(date)}` : ""}</text>
+               <text x="740" y="665" text-anchor="middle" fill="#0b2545" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700">${venue ? `Venue: ${escapeXml(venue)}` : ""}</text>`
+            : ""
+        }
+
+        <rect x="530" y="715" width="420" height="44" rx="12" fill="#facc15" />
+        <text x="740" y="743" text-anchor="middle" fill="#061e42" font-family="Georgia, serif" font-style="italic" font-size="20" font-weight="800">With Best Wishes • Team Saksham Bharti</text>
+      </svg>
+    `.trim();
+
+    return `data:image/svg+xml;base64,${Buffer.from(eventSvg, "utf8").toString("base64")}`;
+  }
+
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
       <defs>
@@ -606,17 +700,17 @@ function buildAutoWishPosterDataUrl({
 }
 
 // ==========================================
-// 4. DISPATCH AND DELIVERY LOGGING
+// 5. DISPATCH & LIGHTWEIGHT DELIVERY LOGGING
 // ==========================================
 function appendHistoryLog(entry) {
-  const history = readJson(LOGS_FILE, []);
-  const list = Array.isArray(history) ? history : [];
+  const history = getStore(FILES.logs, []);
+  const list = Array.isArray(history) ? [...history] : [];
   list.unshift({
     id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     timestamp: new Date().toISOString(),
     ...entry,
   });
-  writeJson(LOGS_FILE, list.slice(0, 500));
+  setStore(FILES.logs, list.slice(0, 500));
 }
 
 async function dispatchToPerson({
@@ -644,142 +738,148 @@ async function dispatchToPerson({
     : "jpg";
   const base64Data = hasValidPoster ? posterBase64.split(",")[1] : "";
 
-  if (channels?.whatsapp && person.phone) {
-    const digits = String(person.phone).replace(/\D/g, "").slice(-10);
-    const displayPhone = digits ? `+91 ${digits} (WA)` : `${person.phone} (WA)`;
+  const tasks = [];
 
-    if (whatsappReady && waClient && digits.length === 10) {
-      try {
-        const chatId = `91${digits}@c.us`;
-        if (hasValidPoster) {
-          const media = new MessageMedia(
-            mimeType,
-            base64Data,
-            `Saksham-Bharti-Poster.${fileExt}`
-          );
-          await waClient.sendMessage(chatId, media, { caption: messageText });
+  if (channels?.whatsapp && person.phone) {
+    tasks.push(
+      (async () => {
+        const digits = String(person.phone).replace(/\D/g, "").slice(-10);
+        const displayPhone = digits ? `+91 ${digits} (WA)` : `${person.phone} (WA)`;
+
+        if (whatsappReady && waClient && digits.length === 10) {
+          try {
+            const chatId = `91${digits}@c.us`;
+            if (hasValidPoster) {
+              const media = new MessageMedia(
+                mimeType,
+                base64Data,
+                `Saksham-Bharti-Poster.${fileExt}`
+              );
+              await waClient.sendMessage(chatId, media, { caption: messageText });
+            } else {
+              await waClient.sendMessage(chatId, messageText);
+            }
+            results.whatsapp = true;
+            appendHistoryLog({
+              recipientName: recipientTitle,
+              phone: displayPhone,
+              center: person.center || "Vikas Nagar (VNC)",
+              campaign: hasValidPoster ? `${campaign} [Poster]` : campaign,
+              message: messageText,
+              hasPoster: hasValidPoster,
+              status: "Sent",
+            });
+          } catch (err) {
+            appendHistoryLog({
+              recipientName: recipientTitle,
+              phone: displayPhone,
+              center: person.center || "Vikas Nagar (VNC)",
+              campaign,
+              message: messageText,
+              hasPoster: hasValidPoster,
+              status: "Failed",
+              error: err.message,
+            });
+          }
         } else {
-          await waClient.sendMessage(chatId, messageText);
+          appendHistoryLog({
+            recipientName: recipientTitle,
+            phone: displayPhone,
+            center: person.center || "Vikas Nagar (VNC)",
+            campaign,
+            message: messageText,
+            hasPoster: hasValidPoster,
+            status: "Failed",
+            error: whatsappReady
+              ? "Invalid 10-digit mobile number"
+              : "WhatsApp is disconnected",
+          });
         }
-        results.whatsapp = true;
-        appendHistoryLog({
-          recipientName: recipientTitle,
-          phone: displayPhone,
-          center: person.center || "Vikas Nagar (VNC)",
-          campaign: hasValidPoster ? `${campaign} [Poster]` : campaign,
-          message: messageText,
-          hasPoster: hasValidPoster,
-          status: "Sent",
-        });
-      } catch (err) {
-        console.error(
-          `WhatsApp delivery failed for ${person.name}:`,
-          err.message
-        );
-        appendHistoryLog({
-          recipientName: recipientTitle,
-          phone: displayPhone,
-          center: person.center || "Vikas Nagar (VNC)",
-          campaign,
-          message: messageText,
-          hasPoster: hasValidPoster,
-          status: "Failed",
-          error: err.message,
-        });
-      }
-    } else {
-      appendHistoryLog({
-        recipientName: recipientTitle,
-        phone: displayPhone,
-        center: person.center || "Vikas Nagar (VNC)",
-        campaign,
-        message: messageText,
-        hasPoster: hasValidPoster,
-        status: "Failed",
-        error: whatsappReady
-          ? "Invalid 10-digit mobile number"
-          : "WhatsApp is disconnected",
-      });
-    }
+      })()
+    );
   }
 
   if (channels?.email && person.email) {
-    const { transporter, gmailUser } = getMailSetup();
-    const displayEmail = `${person.email} (Gmail)`;
+    tasks.push(
+      (async () => {
+        const { transporter, gmailUser } = getMailSetup();
+        const displayEmail = `${person.email} (Gmail)`;
 
-    if (transporter) {
-      try {
-        const htmlBody = formatMessageToEmailHtml(messageText);
-
-        await transporter.sendMail({
-          from: `"Saksham Bharti" <${gmailUser}>`,
-          to: person.email,
-          subject: subject || "Warm Greetings from Saksham Bharti",
-          html: `
-            <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 640px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
-              ${
-                hasValidPoster
-                  ? `<img src="cid:posterimg" alt="Saksham Bharti Poster" style="width: 100%; display: block;" />`
-                  : ""
-              }
-              <div style="padding: 22px 24px; font-size: 15px;">
-                ${htmlBody}
-              </div>
-            </div>
-          `,
-          attachments: hasValidPoster
-            ? [
-                {
-                  filename: `Saksham-Bharti-Poster.${fileExt}`,
-                  content: base64Data,
-                  encoding: "base64",
-                  cid: "posterimg",
-                },
-              ]
-            : [],
-        });
-        results.email = true;
-        appendHistoryLog({
-          recipientName: recipientTitle,
-          phone: displayEmail,
-          center: person.center || "Vikas Nagar (VNC)",
-          campaign: hasValidPoster ? `${campaign} [Poster]` : campaign,
-          message: messageText,
-          hasPoster: hasValidPoster,
-          status: "Sent",
-        });
-      } catch (err) {
-        console.error(`Email delivery failed for ${person.name}:`, err.message);
-        appendHistoryLog({
-          recipientName: recipientTitle,
-          phone: displayEmail,
-          center: person.center || "Vikas Nagar (VNC)",
-          campaign,
-          message: messageText,
-          hasPoster: hasValidPoster,
-          status: "Failed",
-          error: err.message,
-        });
-      }
-    } else {
-      appendHistoryLog({
-        recipientName: recipientTitle,
-        phone: displayEmail,
-        center: person.center || "Vikas Nagar (VNC)",
-        campaign,
-        message: messageText,
-        hasPoster: hasValidPoster,
-        status: "Failed",
-        error: "Gmail is disconnected",
-      });
-    }
+        if (transporter) {
+          try {
+            const htmlBody = formatMessageToEmailHtml(messageText);
+            await transporter.sendMail({
+              from: `"Saksham Bharti" <${gmailUser}>`,
+              to: person.email,
+              subject: subject || "Warm Greetings from Saksham Bharti",
+              html: `
+                <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 640px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+                  ${
+                    hasValidPoster
+                      ? `<img src="cid:posterimg" alt="Saksham Bharti Poster" style="width: 100%; display: block;" />`
+                      : ""
+                  }
+                  <div style="padding: 22px 24px; font-size: 15px;">
+                    ${htmlBody}
+                  </div>
+                </div>
+              `,
+              attachments: hasValidPoster
+                ? [
+                    {
+                      filename: `Saksham-Bharti-Poster.${fileExt}`,
+                      content: base64Data,
+                      encoding: "base64",
+                      cid: "posterimg",
+                    },
+                  ]
+                : [],
+            });
+            results.email = true;
+            appendHistoryLog({
+              recipientName: recipientTitle,
+              phone: displayEmail,
+              center: person.center || "Vikas Nagar (VNC)",
+              campaign: hasValidPoster ? `${campaign} [Poster]` : campaign,
+              message: messageText,
+              hasPoster: hasValidPoster,
+              status: "Sent",
+            });
+          } catch (err) {
+            appendHistoryLog({
+              recipientName: recipientTitle,
+              phone: displayEmail,
+              center: person.center || "Vikas Nagar (VNC)",
+              campaign,
+              message: messageText,
+              hasPoster: hasValidPoster,
+              status: "Failed",
+              error: err.message,
+            });
+          }
+        } else {
+          appendHistoryLog({
+            recipientName: recipientTitle,
+            phone: displayEmail,
+            center: person.center || "Vikas Nagar (VNC)",
+            campaign,
+            message: messageText,
+            hasPoster: hasValidPoster,
+            status: "Failed",
+            error: "Gmail is disconnected",
+          });
+        }
+      })()
+    );
   }
 
+  // Send WhatsApp and Gmail in parallel for each person
+  await Promise.allSettled(tasks);
   return results;
 }
 
 // ==========================================
-// 5. GOOGLE CALENDAR SYNC + NGO OCCASIONS + BIRTHDAY AUTO ENGINE
+// 6. GOOGLE CALENDAR SYNC + NGO OCCASIONS + BIRTHDAY AUTO ENGINE
 // ==========================================
 function parseGoogleCalendarIcs(icsText) {
   const events = [];
@@ -817,7 +917,7 @@ function parseGoogleCalendarIcs(icsText) {
 }
 
 async function syncGoogleCalendarEvents(forceRefresh = false) {
-  const cache = readJson(GOOGLE_CAL_CACHE_FILE, { fetchedAt: 0, events: [] });
+  const cache = getStore(FILES.googleCalCache, { fetchedAt: 0, events: [] });
   const twelveHours = 12 * 60 * 60 * 1000;
 
   if (
@@ -835,7 +935,7 @@ async function syncGoogleCalendarEvents(forceRefresh = false) {
       const icsText = await res.text();
       const parsed = parseGoogleCalendarIcs(icsText);
       if (parsed.length > 0) {
-        writeJson(GOOGLE_CAL_CACHE_FILE, {
+        setStore(FILES.googleCalCache, {
           fetchedAt: Date.now(),
           events: parsed,
         });
@@ -865,14 +965,14 @@ function generateNgoOccasionCopy(name, venue, dateStr) {
 }
 
 async function getAllCombinedOccasions(forceCalendarRefresh = false) {
-  const cfg = readJson(CONFIG_FILE, {});
+  const cfg = getStore(FILES.config, {});
   const useGoogleCal = cfg.googleCalendarSync !== false;
 
   const googleEvents = useGoogleCal
     ? await syncGoogleCalendarEvents(forceCalendarRefresh)
     : [];
 
-  const customRaw = readJson(OCCASIONS_FILE, []);
+  const customRaw = getStore(FILES.occasions, []);
   const customList = Array.isArray(customRaw) ? customRaw : [];
 
   return [...customList, ...googleEvents];
@@ -890,7 +990,6 @@ function buildBirthdayRoleMessage(person) {
       `Warm Regards,\n*Team Saksham Bharti* ✨`,
     ].join("\n\n");
   }
-
   if (roleKey === "Teacher") {
     return [
       `🙏 *${salutation}*,`,
@@ -899,7 +998,6 @@ function buildBirthdayRoleMessage(person) {
       `Warm Regards,\n*Team Saksham Bharti* ✨`,
     ].join("\n\n");
   }
-
   if (roleKey === "Staff") {
     return [
       `🙏 *${salutation}*,`,
@@ -908,7 +1006,6 @@ function buildBirthdayRoleMessage(person) {
       `Warm Regards,\n*Team Saksham Bharti* ✨`,
     ].join("\n\n");
   }
-
   return [
     `👋 *${salutation}*,`,
     `Wishing you a super *Happy Birthday*! 🎂🎉🥳`,
@@ -936,7 +1033,6 @@ function buildOccasionRoleMessage(person, occasion, activeYear) {
       `Warm Regards,\n*Team Saksham Bharti* 🇮🇳`,
     ].join("\n\n");
   }
-
   if (roleKey === "Teacher") {
     return [
       `🙏 *${salutation}*,`,
@@ -946,7 +1042,6 @@ function buildOccasionRoleMessage(person, occasion, activeYear) {
       `Warm Regards,\n*Team Saksham Bharti* 🤝`,
     ].join("\n\n");
   }
-
   if (roleKey === "Staff") {
     return [
       `🙏 *${salutation}*,`,
@@ -956,7 +1051,6 @@ function buildOccasionRoleMessage(person, occasion, activeYear) {
       `Warm Regards,\n*Team Saksham Bharti* 🙌`,
     ].join("\n\n");
   }
-
   return [
     `👋 *${salutation}*,`,
     `Exciting update from *Saksham Bharti* — *${title}*! 🎉🚀`,
@@ -967,15 +1061,13 @@ function buildOccasionRoleMessage(person, occasion, activeYear) {
 }
 
 async function runAutomaticPosterWishes({ forceNow = false } = {}) {
-  const cfg = readJson(CONFIG_FILE, {});
-  const autoWishesEnabled = cfg.autoPosterWishes !== false;
-  if (!forceNow && !autoWishesEnabled) {
+  const cfg = getStore(FILES.config, {});
+  if (!forceNow && cfg.autoPosterWishes === false) {
     return { sentCount: 0, skipped: "Auto Poster Wishes is OFF" };
   }
 
   const ist = getISTParts();
   const targetTime = cfg.autoWishTimeHHMM || "09:00";
-
   if (!forceNow && ist.timeHHMM < targetTime) {
     return { sentCount: 0, skipped: `Waiting for ${targetTime} IST` };
   }
@@ -985,7 +1077,7 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
     return { sentCount: 0, skipped: "No contacts in directory" };
   }
 
-  const sentLedger = readJson(AUTO_WISHES_SENT_FILE, {});
+  const sentLedger = { ...getStore(FILES.autoWishesSent, {}) };
   const channels = cfg.autoWishChannels || { whatsapp: true, email: true };
   let sentCount = 0;
 
@@ -1002,16 +1094,16 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
       badgeText: "Wishes",
       line1: "Warmest birthday wishes from the entire Saksham Bharti family!",
       line2: "May this year bring good health, happiness and bright success.",
+      useEventTemplate: false,
       bgStart: "#4f46e5",
       bgMid: "#f472b6",
       bgEnd: "#f59e0b",
     });
 
-    const messageText = buildBirthdayRoleMessage(person);
     await dispatchToPerson({
       person,
       subject: `Warm Birthday Wishes to ${person.name} from Saksham Bharti!`,
-      messageText,
+      messageText: buildBirthdayRoleMessage(person),
       posterBase64,
       channels,
       campaign: "Auto Birthday Poster Wish",
@@ -1031,13 +1123,16 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
 
   for (const occ of todaysOccasions) {
     const resolvedTitle = String(occ.title).replace(/\{year\}/gi, String(ist.year));
-    const resolvedBadge = String(occ.badgeText || ist.year).replace(
+    const resolvedBadge = String(occ.badgeText || ist.year).replace(/\{year\}/gi, String(ist.year));
+    const resolvedSubject = String(occ.subject || `${resolvedTitle} - Saksham Bharti`).replace(
       /\{year\}/gi,
       String(ist.year)
     );
-    const resolvedSubject = String(
-      occ.subject || `${resolvedTitle} - Saksham Bharti`
-    ).replace(/\{year\}/gi, String(ist.year));
+
+    const isEventOrNgoOccasion =
+      occ.source === "NGO Planner" ||
+      occ.templateType === "event" ||
+      /aajeevika|ajivika|mahotsav/i.test(resolvedTitle);
 
     for (const person of contacts) {
       const dedupeKey = `occ_${ist.fullDate}_${occ.id}_${person.id}`;
@@ -1050,16 +1145,17 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
         line1: occ.line1,
         line2: occ.line2,
         venue: occ.venue || "",
+        date: occ.date || ist.fullDate,
+        useEventTemplate: isEventOrNgoOccasion,
         bgStart: occ.bgStart || "#1e3a8a",
         bgMid: occ.bgMid || "#f59e0b",
         bgEnd: occ.bgEnd || "#ea580c",
       });
 
-      const messageText = buildOccasionRoleMessage(person, occ, ist.year);
       await dispatchToPerson({
         person,
         subject: resolvedSubject,
-        messageText,
+        messageText: buildOccasionRoleMessage(person, occ, ist.year),
         posterBase64,
         channels,
         campaign: `Auto Occasion Poster (${resolvedTitle})`,
@@ -1071,14 +1167,14 @@ async function runAutomaticPosterWishes({ forceNow = false } = {}) {
   }
 
   if (sentCount > 0) {
-    writeJson(AUTO_WISHES_SENT_FILE, sentLedger);
+    setStore(FILES.autoWishesSent, sentLedger);
   }
 
   return { sentCount, date: ist.fullDate };
 }
 
 // ==========================================
-// 6. AUTHENTICATION, OTP & PASSWORD RESET
+// 7. AUTHENTICATION, OTP & PASSWORD RESET
 // ==========================================
 const otpStore = new Map();
 
@@ -1116,25 +1212,22 @@ app.post("/api/auth/login", (req, res) => {
   const password = String(req.body.password || req.body.pass || "");
 
   if (!identifier || !password) {
-    return res
-      .status(400)
-      .json({ error: "Username/Email and password are required." });
+    return res.status(400).json({ error: "Username/Email and password are required." });
   }
 
-  const users = readJson(USERS_FILE, []);
+  const users = getStore(FILES.users, []);
   const hashed = hashPassword(password);
 
   const found = (Array.isArray(users) ? users : []).find(
     (u) =>
       (String(u.username || "").toLowerCase() === identifier ||
-        String(u.email || "").toLowerCase() === identifier) &&
+        String(u.email || "").toLowerCase() === identifier ||
+        String(u.phone || "") === identifier) &&
       (u.passwordHash === hashed || u.password === password)
   );
 
   if (!found) {
-    return res
-      .status(401)
-      .json({ error: "Invalid username/email or password." });
+    return res.status(401).json({ error: "Invalid username/email or password." });
   }
 
   const { passwordHash, password: plainPass, ...safeUser } = found;
@@ -1150,14 +1243,10 @@ app.post("/api/auth/register", (req, res) => {
   const password = String(req.body.password || "");
 
   if (!fullName || !username || !password) {
-    return res
-      .status(400)
-      .json({ error: "Full name, username, and password are required." });
+    return res.status(400).json({ error: "Full name, username, and password are required." });
   }
 
-  const users = readJson(USERS_FILE, []);
-  const list = Array.isArray(users) ? users : [];
-
+  const list = [...(getStore(FILES.users, []) || [])];
   const exists = list.some(
     (u) =>
       String(u.username || "").toLowerCase() === username.toLowerCase() ||
@@ -1165,9 +1254,7 @@ app.post("/api/auth/register", (req, res) => {
   );
 
   if (exists) {
-    return res
-      .status(409)
-      .json({ error: "Username or email is already registered." });
+    return res.status(409).json({ error: "Username or email is already registered." });
   }
 
   const newUser = {
@@ -1182,7 +1269,7 @@ app.post("/api/auth/register", (req, res) => {
   };
 
   list.push(newUser);
-  writeJson(USERS_FILE, list);
+  setStore(FILES.users, list);
 
   const { passwordHash, ...safeUser } = newUser;
   res.json({ ok: true, success: true, user: safeUser, ...safeUser });
@@ -1191,28 +1278,22 @@ app.post("/api/auth/register", (req, res) => {
 async function handleForgotOrReset(req, res) {
   const identifier = extractIdentifier(req.body);
   const otp = String(req.body.otp || req.body.code || "").trim();
-  const newPassword = String(
-    req.body.newPassword || req.body.password || ""
-  );
+  const newPassword = String(req.body.newPassword || req.body.password || "");
 
   if (!identifier) {
-    return res
-      .status(400)
-      .json({ error: "Please enter your registered Username or Email." });
+    return res.status(400).json({ error: "Please enter your registered Username or Email." });
   }
 
-  const users = readJson(USERS_FILE, []);
-  const list = Array.isArray(users) ? users : [];
+  const list = [...(getStore(FILES.users, []) || [])];
   const userIndex = list.findIndex(
     (u) =>
       String(u.username || "").toLowerCase() === identifier ||
-      String(u.email || "").toLowerCase() === identifier
+      String(u.email || "").toLowerCase() === identifier ||
+      String(u.phone || "") === identifier
   );
 
   if (userIndex === -1) {
-    return res
-      .status(404)
-      .json({ error: "No admin account found with this Username or Email." });
+    return res.status(404).json({ error: "No admin account found with this Username or Email." });
   }
 
   const user = list[userIndex];
@@ -1226,7 +1307,7 @@ async function handleForgotOrReset(req, res) {
     }
 
     list[userIndex].passwordHash = hashPassword(newPassword);
-    writeJson(USERS_FILE, list);
+    setStore(FILES.users, list);
     if (user.email) otpStore.delete(String(user.email).toLowerCase());
     if (user.username) otpStore.delete(String(user.username).toLowerCase());
 
@@ -1290,10 +1371,10 @@ app.post("/api/auth/verify-otp", handleForgotOrReset);
 app.post("/api/auth/reset-password", handleForgotOrReset);
 
 // ==========================================
-// 7. STATUS, GMAIL & WHATSAPP SETUP / REMOVE ROUTES
+// 8. STATUS, GMAIL & WHATSAPP CONNECT / DISCONNECT ROUTES
 // ==========================================
 app.get("/api/status", (req, res) => {
-  const cfg = readJson(CONFIG_FILE, {});
+  const cfg = getStore(FILES.config, {});
   const { emailConnected, gmailUser } = getMailSetup();
   const isWaConnected = Boolean(whatsappReady);
   const isEmailConnected = Boolean(emailConnected && gmailUser);
@@ -1318,12 +1399,10 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-// WhatsApp Reconnect & Disconnect / Remove Handlers (Supports all route names + POST/DELETE)
 function handleWhatsAppDisconnect(req, res) {
   console.log("Disconnecting and removing current WhatsApp session...");
   whatsappReady = false;
   latestQrDataUrl = "";
-  waStatusMessage = "Disconnected";
   initWhatsAppClient({ clearSession: true, forceRestart: true });
   return res.json({
     ok: true,
@@ -1341,6 +1420,7 @@ app.post("/api/whatsapp/reconnect", (req, res) => {
   res.json({ ok: true, success: true, message: "Generating new QR code..." });
 });
 
+app.post("/api/setup/disconnect-whatsapp", handleWhatsAppDisconnect);
 app.post("/api/whatsapp/disconnect", handleWhatsAppDisconnect);
 app.post("/api/disconnect-whatsapp", handleWhatsAppDisconnect);
 app.post("/api/whatsapp/logout", handleWhatsAppDisconnect);
@@ -1349,7 +1429,6 @@ app.post("/api/remove-whatsapp", handleWhatsAppDisconnect);
 app.delete("/api/whatsapp/disconnect", handleWhatsAppDisconnect);
 app.delete("/api/whatsapp", handleWhatsAppDisconnect);
 
-// Gmail Connect Handler (Supports all route names + payload field names)
 async function handleEmailConnect(req, res) {
   try {
     const email = String(
@@ -1374,25 +1453,24 @@ async function handleEmailConnect(req, res) {
 
     const cleanPassword = appPassword.replace(/\s+/g, "").trim();
 
-    const transporter = nodemailer.createTransport({
+    const testTransporter = nodemailer.createTransport({
       service: "gmail",
-      auth: {
-        user: email,
-        pass: cleanPassword,
-      },
+      auth: { user: email, pass: cleanPassword },
       connectionTimeout: 10000,
       greetingTimeout: 10000,
     });
 
-    await transporter.verify();
+    await testTransporter.verify();
+    testTransporter.close();
 
-    const cfg = readJson(CONFIG_FILE, {});
-    writeJson(CONFIG_FILE, {
+    const cfg = getStore(FILES.config, {});
+    setStore(FILES.config, {
       ...cfg,
       gmailUser: email,
       gmailAppPass: cleanPassword,
       emailConnected: true,
     });
+    resetMailTransporter();
 
     console.log("Gmail verified and connected:", email);
     return res.status(200).json({
@@ -1420,22 +1498,24 @@ async function handleEmailConnect(req, res) {
   }
 }
 
+app.post("/api/setup/email", handleEmailConnect);
 app.post("/api/connect-gmail", handleEmailConnect);
 app.post("/api/email/connect", handleEmailConnect);
 app.post("/api/email/setup", handleEmailConnect);
 app.post("/api/gmail/connect", handleEmailConnect);
 app.post("/api/config/email", handleEmailConnect);
 
-// Gmail Disconnect / Remove Handler (Supports all route names + POST/DELETE)
 function handleEmailDisconnect(req, res) {
   console.log("Disconnecting and removing current Gmail account...");
-  const cfg = readJson(CONFIG_FILE, {});
-  writeJson(CONFIG_FILE, {
+  const cfg = getStore(FILES.config, {});
+  setStore(FILES.config, {
     ...cfg,
     gmailUser: "",
     gmailAppPass: "",
     emailConnected: false,
   });
+  resetMailTransporter();
+
   return res.json({
     ok: true,
     success: true,
@@ -1447,6 +1527,7 @@ function handleEmailDisconnect(req, res) {
   });
 }
 
+app.post("/api/setup/disconnect-email", handleEmailDisconnect);
 app.post("/api/email/disconnect", handleEmailDisconnect);
 app.post("/api/disconnect-gmail", handleEmailDisconnect);
 app.post("/api/gmail/disconnect", handleEmailDisconnect);
@@ -1458,14 +1539,14 @@ app.delete("/api/gmail", handleEmailDisconnect);
 app.delete("/api/email", handleEmailDisconnect);
 
 app.post("/api/bot/toggle", (req, res) => {
-  const cfg = readJson(CONFIG_FILE, {});
+  const cfg = getStore(FILES.config, {});
   const autoReply = Boolean(req.body.autoReply);
-  writeJson(CONFIG_FILE, { ...cfg, autoReply });
+  setStore(FILES.config, { ...cfg, autoReply });
   res.json({ ok: true, autoReply });
 });
 
 app.post("/api/auto-wishes/toggle", (req, res) => {
-  const cfg = readJson(CONFIG_FILE, {});
+  const cfg = getStore(FILES.config, {});
   const autoPosterWishes = Boolean(req.body.autoPosterWishes);
   const googleCalendarSync =
     typeof req.body.googleCalendarSync === "boolean"
@@ -1474,18 +1555,13 @@ app.post("/api/auto-wishes/toggle", (req, res) => {
   const autoWishTimeHHMM =
     req.body.autoWishTimeHHMM || cfg.autoWishTimeHHMM || "09:00";
 
-  writeJson(CONFIG_FILE, {
+  setStore(FILES.config, {
     ...cfg,
     autoPosterWishes,
     googleCalendarSync,
     autoWishTimeHHMM,
   });
-  res.json({
-    ok: true,
-    autoPosterWishes,
-    googleCalendarSync,
-    autoWishTimeHHMM,
-  });
+  res.json({ ok: true, autoPosterWishes, googleCalendarSync, autoWishTimeHHMM });
 });
 
 app.post("/api/auto-wishes/run-now", async (req, res) => {
@@ -1499,7 +1575,7 @@ app.post("/api/auto-wishes/run-now", async (req, res) => {
 });
 
 // ==========================================
-// 8. NGO OCCASIONS (YEAR-END PLANNER WITH NAME + VENUE)
+// 9. NGO OCCASIONS ROUTES
 // ==========================================
 app.get("/api/occasions", async (req, res) => {
   const all = await getAllCombinedOccasions(false);
@@ -1513,20 +1589,17 @@ app.post("/api/occasions", (req, res) => {
   const repeatYearly = Boolean(req.body.repeatYearly);
 
   if (!title || !date) {
-    return res
-      .status(400)
-      .json({ error: "Occasion name and date are required." });
+    return res.status(400).json({ error: "Occasion name and date are required." });
   }
 
   const monthDay = extractMonthDayFromDob(date);
   const generated = generateNgoOccasionCopy(title, venue, date);
-
-  const list = readJson(OCCASIONS_FILE, []);
-  const existing = Array.isArray(list) ? list : [];
+  const existing = [...(getStore(FILES.occasions, []) || [])];
 
   const newOccasion = {
     id: `ngo_${Date.now()}`,
     source: "NGO Planner",
+    templateType: "event",
     title,
     date,
     monthDay,
@@ -1543,30 +1616,28 @@ app.post("/api/occasions", (req, res) => {
   };
 
   existing.unshift(newOccasion);
-  writeJson(OCCASIONS_FILE, existing);
+  setStore(FILES.occasions, existing);
   res.json({ ok: true, occasion: newOccasion });
 });
 
 app.delete("/api/occasions/:id", (req, res) => {
   const targetId = String(req.params.id);
-  const list = readJson(OCCASIONS_FILE, []);
-  const next = (Array.isArray(list) ? list : []).filter(
-    (o) => String(o.id) !== targetId
-  );
-  writeJson(OCCASIONS_FILE, next);
+  const list = getStore(FILES.occasions, []);
+  const next = (Array.isArray(list) ? list : []).filter((o) => String(o.id) !== targetId);
+  setStore(FILES.occasions, next);
   res.json({ ok: true });
 });
 
 app.post("/api/occasions/sync", (req, res) => {
   const incoming = req.body.occasions;
   if (Array.isArray(incoming)) {
-    writeJson(OCCASIONS_FILE, incoming);
+    setStore(FILES.occasions, incoming);
   }
   res.json({ ok: true, count: (incoming || []).length });
 });
 
 // ==========================================
-// 9. MEMBER DIRECTORY CRUD ROUTES
+// 10. MEMBER DIRECTORY CRUD ROUTES
 // ==========================================
 app.get("/api/contacts", (req, res) => {
   res.json(getAllContacts());
@@ -1587,7 +1658,7 @@ app.post("/api/contacts", (req, res) => {
     createdAt: new Date().toISOString(),
   });
   contacts.unshift(newContact);
-  writeJson(CONTACTS_FILE, contacts);
+  setStore(FILES.contacts, contacts);
   res.json(newContact);
 });
 
@@ -1595,12 +1666,9 @@ app.post("/api/contacts/bulk", (req, res) => {
   const incoming = Array.isArray(req.body.contacts) ? req.body.contacts : [];
   const contacts = getAllContacts();
   const formatted = incoming.map((item, idx) =>
-    normalizeContact(
-      { ...item, id: Date.now() + idx, createdAt: new Date().toISOString() },
-      idx
-    )
+    normalizeContact({ ...item, id: Date.now() + idx, createdAt: new Date().toISOString() }, idx)
   );
-  writeJson(CONTACTS_FILE, [...formatted, ...contacts]);
+  setStore(FILES.contacts, [...formatted, ...contacts]);
   res.json({ ok: true, count: formatted.length });
 });
 
@@ -1617,53 +1685,61 @@ app.put("/api/contacts/:id", (req, res) => {
     return c;
   });
 
-  writeJson(CONTACTS_FILE, next);
+  setStore(FILES.contacts, next);
   res.json(updatedMember || req.body);
 });
 
 app.delete("/api/contacts/:id", (req, res) => {
   const targetId = String(req.params.id);
   const contacts = getAllContacts().filter((c) => String(c.id) !== targetId);
-  writeJson(CONTACTS_FILE, contacts);
+  setStore(FILES.contacts, contacts);
   res.json({ ok: true });
 });
 
 // ==========================================
-// 10. SEND, SCHEDULE, POSTERS & LOGS ROUTES
+// 11. NON-BLOCKING BACKGROUND DISPATCH, SCHEDULE & LOGS
 // ==========================================
-app.post("/api/send-now", async (req, res) => {
+app.post("/api/send-now", (req, res) => {
   const { recipients = [], messageTemplate, payload = {}, posterImage } = req.body;
   const activeYear = new Date().getFullYear();
   const resolvedPoster = posterImage || payload.posterImage || "";
-  let dispatched = 0;
 
-  for (const person of recipients) {
-    const roleKey = normalizeRoleKey(person.role);
-    const tpl = payload.roleMessages?.[roleKey] || messageTemplate;
-    const msg = formatMessageForPerson(tpl, person, activeYear);
+  // Respond immediately so UI never freezes during bulk send
+  res.json({ ok: true, dispatched: recipients.length, queued: true });
 
-    await dispatchToPerson({
-      person,
-      subject: payload.subject || "Greetings from Saksham Bharti",
-      messageText: msg,
-      posterBase64: person.posterImage || resolvedPoster,
-      channels: payload.channels || { whatsapp: true, email: true },
-      campaign: payload.campaignName || "Manual Broadcast",
-    });
-    dispatched++;
-  }
+  // Process delivery in background with safe pacing
+  (async () => {
+    for (const person of recipients) {
+      const roleKey = normalizeRoleKey(person.role);
+      const tpl = payload.roleMessages?.[roleKey] || messageTemplate;
+      const msg = formatMessageForPerson(tpl, person, activeYear);
 
-  res.json({ ok: true, dispatched });
+      await dispatchToPerson({
+        person,
+        subject: payload.subject || "Greetings from Saksham Bharti",
+        messageText: msg,
+        posterBase64: person.posterImage || resolvedPoster,
+        channels: payload.channels || { whatsapp: true, email: true },
+        campaign: payload.campaignName || "Manual Broadcast",
+      });
+
+      if (recipients.length > 1) {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+  })().catch((err) => console.error("Background dispatch error:", err.message));
 });
 
 app.get("/api/schedules", (req, res) => {
-  const s1 = readJson(SCHEDULES_FILE, []);
-  const s2 = readJson(SCHEDULED_JOBS_FILE, []);
+  const s1 = getStore(FILES.schedules, []);
+  const s2 = getStore(FILES.scheduledJobs, []);
   const combined = [
     ...(Array.isArray(s2) ? s2 : []),
     ...(Array.isArray(s1) ? s1 : []),
   ];
-  res.json(combined);
+  // Strip heavy base64 posterImage from GET response for instant dashboard loading
+  const lightweight = combined.map(({ posterImage: _ignore, ...rest }) => rest);
+  res.json(lightweight);
 });
 
 app.post("/api/schedule", (req, res) => {
@@ -1674,12 +1750,9 @@ app.post("/api/schedule", (req, res) => {
     payload = {},
     posterImage,
   } = req.body;
-  const jobs = readJson(SCHEDULED_JOBS_FILE, []);
-  const list = Array.isArray(jobs) ? jobs : [];
+  const list = [...(getStore(FILES.scheduledJobs, []) || [])];
   const resolvedPoster = posterImage || payload.posterImage || "";
-  const compactRecipients = recipients.map(
-    ({ posterImage: _ignore, ...rest }) => rest
-  );
+  const compactRecipients = recipients.map(({ posterImage: _ignore, ...rest }) => rest);
 
   const newJob = {
     id: `job_${Date.now()}`,
@@ -1694,31 +1767,33 @@ app.post("/api/schedule", (req, res) => {
     channels: payload.channels || { whatsapp: true, email: true },
   };
   list.unshift(newJob);
-  writeJson(SCHEDULED_JOBS_FILE, list);
-  res.json({ ok: true, job: newJob });
+  setStore(FILES.scheduledJobs, list);
+
+  const { posterImage: _ignore, ...safeJob } = newJob;
+  res.json({ ok: true, job: safeJob });
 });
 
 app.get("/api/logs", (req, res) => {
-  const history = readJson(LOGS_FILE, []);
+  const history = getStore(FILES.logs, []);
   res.json(Array.isArray(history) ? history : []);
 });
 
 app.delete("/api/logs", (req, res) => {
-  writeJson(LOGS_FILE, []);
+  setStore(FILES.logs, []);
   res.json({ ok: true });
 });
 
 app.post("/api/logs/clear", (req, res) => {
-  writeJson(LOGS_FILE, []);
+  setStore(FILES.logs, []);
   res.json({ ok: true });
 });
 
 // ==========================================
-// 11. SCHEDULER LOOP (Executes every 60s)
+// 12. SCHEDULER LOOP (Executes every 60s)
 // ==========================================
 async function processScheduledCampaigns() {
-  for (const file of [SCHEDULED_JOBS_FILE, SCHEDULES_FILE]) {
-    const jobs = readJson(file, []);
+  for (const file of [FILES.scheduledJobs, FILES.schedules]) {
+    const jobs = getStore(file, []);
     if (!Array.isArray(jobs) || jobs.length === 0) continue;
 
     const now = Date.now();
@@ -1731,15 +1806,8 @@ async function processScheduledCampaigns() {
 
         for (const person of job.recipients || []) {
           const roleKey = normalizeRoleKey(person.role);
-          const tpl =
-            job.roleMessages?.[roleKey] ||
-            job.messageTemplate ||
-            job.message;
-          const msg = formatMessageForPerson(
-            tpl,
-            person,
-            new Date().getFullYear()
-          );
+          const tpl = job.roleMessages?.[roleKey] || job.messageTemplate || job.message;
+          const msg = formatMessageForPerson(tpl, person, new Date().getFullYear());
 
           await dispatchToPerson({
             person,
@@ -1755,7 +1823,7 @@ async function processScheduledCampaigns() {
     }
 
     if (updated) {
-      writeJson(file, jobs);
+      setStore(file, jobs);
     }
   }
 }

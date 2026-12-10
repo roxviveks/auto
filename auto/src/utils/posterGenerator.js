@@ -8,6 +8,16 @@ const PUBLIC_POSTER_CANDIDATES = [
   "/posters/poster.png",
 ];
 
+const PUBLIC_EVENT_POSTER_CANDIDATES = [
+  "/event-template.png",
+  "/event-poster.png",
+  "/event-template.jpg",
+  "/event-template.jpeg",
+  "/event-poster.jpg",
+  "/posters/event-template.png",
+  "/posters/event-poster.png",
+];
+
 const CENTER_PIN_SLOTS = [
   { xPct: 20.1, yPct: 87.3, maxWPct: 11.2, line1: "Vikas Nagar", line2: "(VNC)" },
   { xPct: 42.4, yPct: 87.3, maxWPct: 13.5, line1: "Raghubir Nagar", line2: "(RNC)" },
@@ -102,8 +112,7 @@ export const OCCASION_GRADIENT_MAP = {
   general: "sunset_indigo",
 };
 
-let cachedBaseImage = null;
-let cachedBaseSrc = "";
+const imageCache = new Map();
 
 function tryLoadImage(src) {
   return new Promise((resolve, reject) => {
@@ -115,24 +124,31 @@ function tryLoadImage(src) {
   });
 }
 
-export async function loadDefaultPublicPoster() {
-  if (cachedBaseImage) {
-    return { img: cachedBaseImage, src: cachedBaseSrc };
+export async function loadDefaultPublicPoster(templateType = "classic") {
+  if (imageCache.has(templateType)) {
+    return imageCache.get(templateType);
   }
 
-  for (const candidate of PUBLIC_POSTER_CANDIDATES) {
+  const candidates =
+    templateType === "event"
+      ? PUBLIC_EVENT_POSTER_CANDIDATES
+      : PUBLIC_POSTER_CANDIDATES;
+
+  for (const candidate of candidates) {
     try {
       const img = await tryLoadImage(candidate);
-      cachedBaseImage = img;
-      cachedBaseSrc = candidate;
-      return { img, src: candidate };
+      const entry = { img, src: candidate };
+      imageCache.set(templateType, entry);
+      return entry;
     } catch {
       // Check next candidate filename in public folder
     }
   }
 
   throw new Error(
-    "Blank poster image not found in auto/public/. Please save it as poster-template.png."
+    templateType === "event"
+      ? "Event poster image not found in auto/public/. Please save it as event-template.png."
+      : "Blank poster image not found in auto/public/. Please save it as poster-template.png."
   );
 }
 
@@ -145,6 +161,27 @@ export function buildPosterSalutation(person) {
 
   if (role.includes("student") || role.includes("trainee")) {
     return `Dear ${name}, wishing you a very`;
+  }
+  if (
+    role.includes("leader") ||
+    role.includes("director") ||
+    role.includes("chairman") ||
+    role.includes("head")
+  ) {
+    return `Most Respected ${name} ${honorific},`;
+  }
+  return `Respected ${name} ${honorific},`;
+}
+
+function buildEventSalutation(person) {
+  if (!person) return "Cordial Invitation to All Students & Members,";
+  const name = String(person.name || "Member").trim();
+  const role = String(person.role || "").toLowerCase();
+  const isFemale = String(person.gender || "Male").toLowerCase() === "female";
+  const honorific = isFemale ? "Mam" : "Sir";
+
+  if (role.includes("student") || role.includes("trainee")) {
+    return `Dear ${name},`;
   }
   if (
     role.includes("leader") ||
@@ -179,7 +216,7 @@ function wrapLines(ctx, text, maxWidth, maxLines = 4) {
   return lines;
 }
 
-function formatBodyParagraphs(rawMessage, person) {
+function formatBodyParagraphs(rawMessage, person, maxParas = 2) {
   const year = String(new Date().getFullYear());
   const cleaned = String(rawMessage || "")
     .replace(/^\*?\{salutation\}\*?,?\s*/i, "")
@@ -199,10 +236,198 @@ function formatBodyParagraphs(rawMessage, person) {
     .map((p) => p.trim())
     .filter(Boolean);
 
-  return paragraphs.slice(0, 2);
+  return paragraphs.slice(0, maxParas);
 }
 
+// =========================================================
+// RENDERER FOR NEW 4-CENTRES EVENT / NGO OCCASION TEMPLATE
+// =========================================================
+function renderEventPosterLayout(
+  img,
+  {
+    occasionTitle = "Aajeevika Mahotsav!",
+    rightTitleTop = "Mega",
+    rightTitleBottom = "Job Fair",
+    rightBadgeValue = String(new Date().getFullYear()),
+    ribbonLine1 = "Connecting Youth...",
+    ribbonLine2 = "With Top Employers",
+    message = "",
+    eventDate = "",
+    eventVenue = "",
+    person = null,
+  }
+) {
+  const canvas = document.createElement("canvas");
+  const W = img.naturalWidth || 1024;
+  const H = img.naturalHeight || 1536;
+  canvas.width = W;
+  canvas.height = H;
+
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(img, 0, 0, W, H);
+
+  const s = W / 1024;
+  const yearStr = String(new Date().getFullYear());
+
+  // Safe right-hand cream canvas area: X from 47% to 95%, Y from 19% to 65%
+  const areaLeft = W * 0.475;
+  const areaRight = W * 0.955;
+  const areaCenterX = (areaLeft + areaRight) / 2;
+  const maxContentW = areaRight - areaLeft;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // 1. Top Badge Pill (e.g. "MEGA JOB FAIR • 2027")
+  const topLabel = `${String(rightTitleTop || "SPECIAL").replace(
+    /\{year\}/gi,
+    yearStr
+  )} ${String(rightTitleBottom || "EVENT").replace(
+    /\{year\}/gi,
+    yearStr
+  )} • ${String(rightBadgeValue || yearStr).replace(/\{year\}/gi, yearStr)}`
+    .trim()
+    .toUpperCase();
+
+  const pillW = Math.min(maxContentW * 0.92, 430 * s);
+  const pillH = 44 * s;
+  ctx.fillStyle = "#0b2545";
+  ctx.beginPath();
+  ctx.roundRect(areaCenterX - pillW / 2, H * 0.195, pillW, pillH, 22 * s);
+  ctx.fill();
+
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 2.5 * s;
+  ctx.stroke();
+
+  ctx.fillStyle = "#fde047";
+  ctx.font = `800 ${Math.round(21 * s)}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillText(topLabel, areaCenterX, H * 0.195 + pillH / 2, pillW * 0.9);
+
+  // 2. Main Event Title (2-line wrap support)
+  const resolvedTitle = String(occasionTitle || "Aajeevika Mahotsav!").replace(
+    /\{year\}/gi,
+    yearStr
+  );
+  ctx.fillStyle = "#b91c1c";
+  ctx.font = `900 ${Math.round(48 * s)}px Georgia, "Times New Roman", serif`;
+  const titleLines = wrapLines(ctx, resolvedTitle, maxContentW * 0.96, 2);
+  let cursorY = H * 0.258;
+  titleLines.forEach((line) => {
+    ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.96);
+    cursorY += 54 * s;
+  });
+
+  // Decorative Gold Divider
+  ctx.strokeStyle = "#d97706";
+  ctx.lineWidth = 4 * s;
+  ctx.beginPath();
+  ctx.moveTo(areaCenterX - 150 * s, cursorY - 12 * s);
+  ctx.lineTo(areaCenterX + 150 * s, cursorY - 12 * s);
+  ctx.stroke();
+  cursorY += 16 * s;
+
+  // 3. Personalized Salutation
+  ctx.fillStyle = "#0b2545";
+  ctx.font = `italic 700 ${Math.round(25 * s)}px Georgia, serif`;
+  ctx.fillText(
+    buildEventSalutation(person),
+    areaCenterX,
+    cursorY,
+    maxContentW * 0.95
+  );
+  cursorY += 38 * s;
+
+  // 4. Event Description Paragraphs
+  const paragraphs = formatBodyParagraphs(message, person, 2);
+  const bodyFontSize = Math.round(22 * s);
+  ctx.fillStyle = "#1e293b";
+  ctx.font = `600 ${bodyFontSize}px "Segoe UI", Arial, sans-serif`;
+
+  paragraphs.forEach((para) => {
+    const lines = wrapLines(ctx, para, maxContentW * 0.94, 3);
+    lines.forEach((line) => {
+      if (cursorY < H * 0.51) {
+        ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.95);
+        cursorY += bodyFontSize * 1.35;
+      }
+    });
+    cursorY += 10 * s;
+  });
+
+  // 5. Event Date & Venue Highlight Card (if provided)
+  const cleanDate = String(eventDate || "").trim();
+  const cleanVenue = String(eventVenue || "").trim();
+  if (cleanDate || cleanVenue) {
+    const cardW = maxContentW * 0.94;
+    const cardH = cleanDate && cleanVenue ? 88 * s : 54 * s;
+    const cardY = Math.min(cursorY + 4 * s, H * 0.515);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.beginPath();
+    ctx.roundRect(areaCenterX - cardW / 2, cardY, cardW, cardH, 14 * s);
+    ctx.fill();
+
+    ctx.strokeStyle = "#1e3a8a";
+    ctx.lineWidth = 2 * s;
+    ctx.stroke();
+
+    ctx.fillStyle = "#0b2545";
+    ctx.font = `700 ${Math.round(20 * s)}px "Segoe UI", Arial, sans-serif`;
+    if (cleanDate && cleanVenue) {
+      ctx.fillText(
+        `Date: ${cleanDate}`,
+        areaCenterX,
+        cardY + 28 * s,
+        cardW * 0.92
+      );
+      ctx.fillText(
+        `Venue: ${cleanVenue}`,
+        areaCenterX,
+        cardY + 62 * s,
+        cardW * 0.92
+      );
+    } else {
+      ctx.fillText(
+        cleanDate ? `Date: ${cleanDate}` : `Venue: ${cleanVenue}`,
+        areaCenterX,
+        cardY + cardH / 2,
+        cardW * 0.92
+      );
+    }
+    cursorY = cardY + cardH + 14 * s;
+  }
+
+  // 6. Bottom Tagline Strip inside Cream Zone
+  const subTag = `${String(ribbonLine1 || "").replace(
+    /\{year\}/gi,
+    yearStr
+  )} ${String(ribbonLine2 || "").replace(/\{year\}/gi, yearStr)}`.trim();
+
+  if (subTag) {
+    const stripW = maxContentW * 0.92;
+    const stripH = 44 * s;
+    const stripY = Math.min(Math.max(cursorY + 4 * s, H * 0.585), H * 0.615);
+
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.roundRect(areaCenterX - stripW / 2, stripY, stripW, stripH, 12 * s);
+    ctx.fill();
+
+    ctx.fillStyle = "#061e42";
+    ctx.font = `italic 800 ${Math.round(20 * s)}px Georgia, serif`;
+    ctx.fillText(subTag, areaCenterX, stripY + stripH / 2, stripW * 0.92);
+  }
+
+  return canvas.toDataURL("image/jpeg", 0.9);
+}
+
+// =========================================================
+// MAIN EXPORTED POSTER GENERATOR (CLASSIC + EVENT TEMPLATES)
+// =========================================================
 export async function renderPersonalizedPosterBase64({
+  templateType = "classic",
   occasionTitle = "Happy New Year!",
   rightTitleTop = "Happy",
   rightTitleBottom = "New Year",
@@ -211,9 +436,27 @@ export async function renderPersonalizedPosterBase64({
   ribbonLine2 = "A Stronger Tomorrow",
   gradientThemeId = "sunset_indigo",
   message = "",
+  eventDate = "",
+  eventVenue = "",
   person = null,
 } = {}) {
-  const { img } = await loadDefaultPublicPoster();
+  const { img } = await loadDefaultPublicPoster(templateType);
+
+  if (templateType === "event") {
+    return renderEventPosterLayout(img, {
+      occasionTitle,
+      rightTitleTop,
+      rightTitleBottom,
+      rightBadgeValue,
+      ribbonLine1,
+      ribbonLine2,
+      message,
+      eventDate,
+      eventVenue,
+      person,
+    });
+  }
+
   const theme = GRADIENT_THEMES[gradientThemeId] || GRADIENT_THEMES.sunset_indigo;
 
   const canvas = document.createElement("canvas");
@@ -226,7 +469,6 @@ export async function renderPersonalizedPosterBase64({
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(img, 0, 0, W, H);
 
-  // Dynamic Background Gradient Tint (Sky & Horizon Band)
   const grad = ctx.createLinearGradient(0, 0, W, H * 0.78);
   grad.addColorStop(0, theme.topColor);
   grad.addColorStop(0.52, theme.midColor);
@@ -282,7 +524,6 @@ export async function renderPersonalizedPosterBase64({
     H * 0.193
   );
 
-  // Top-Right Tagline with safe margin so "Grow" never clips
   ctx.save();
   ctx.translate(W * 0.855, H * 0.058);
   ctx.rotate((-5 * Math.PI) / 180);
@@ -328,7 +569,7 @@ export async function renderPersonalizedPosterBase64({
   ctx.quadraticCurveTo(leftCenterX, H * 0.382, leftCenterX + 215 * s, H * 0.402);
   ctx.stroke();
 
-  const paragraphs = formatBodyParagraphs(message, person);
+  const paragraphs = formatBodyParagraphs(message, person, 2);
   let bodyY = H * 0.48;
   const bodyFontSize = Math.round(24 * s);
   ctx.fillStyle = theme.bodyInk;
