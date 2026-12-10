@@ -104,6 +104,7 @@ function DashboardApp() {
   const [emailConnected, setEmailConnected] = useState(false);
   const [connectedGmail, setConnectedGmail] = useState("");
   const [autoReply, setAutoReply] = useState(true);
+  const [autoPosterWishes, setAutoPosterWishes] = useState(true);
 
   const [banner, setBanner] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -144,6 +145,9 @@ function DashboardApp() {
       setConnectedGmail(String(data.gmailUser ?? data.connectedGmail ?? ""));
       if (typeof data.autoReply === "boolean") {
         setAutoReply(data.autoReply);
+      }
+      if (typeof data.autoPosterWishes === "boolean") {
+        setAutoPosterWishes(data.autoPosterWishes);
       }
     } catch {
       // Backend offline
@@ -229,13 +233,19 @@ function DashboardApp() {
     if (!currentUser) return;
     fetchStatus();
     fetchDashboardData();
+  }, [currentUser]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const intervalMs = waReady && emailConnected && !showSetup ? 15000 : 4000;
     const interval = setInterval(() => {
+      if (document.hidden) return;
       fetchStatus();
-    }, 4000);
+    }, intervalMs);
 
     return () => clearInterval(interval);
-  }, [currentUser]);
+  }, [currentUser, waReady, emailConnected, showSetup]);
 
   const handleAddContact = async (newMember) => {
     try {
@@ -338,6 +348,23 @@ function DashboardApp() {
     }
   };
 
+  const handleToggleAutoWishes = async () => {
+    const nextState = !autoPosterWishes;
+    setAutoPosterWishes(nextState);
+    try {
+      await fetch(`${API_URL}/auto-wishes/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoPosterWishes: nextState }),
+      });
+      showNotice(
+        `Auto Birthday & Holiday Wishes turned ${nextState ? "ON" : "OFF"}.`
+      );
+    } catch {
+      // Keep UI state
+    }
+  };
+
   const handleClearLogs = async () => {
     try {
       const delRes = await fetch(`${API_URL}/logs`, { method: "DELETE" });
@@ -399,6 +426,7 @@ function DashboardApp() {
       if (res.ok) {
         showNotice(`Message dispatched to ${recipients.length} member(s).`);
         fetchDashboardData();
+        setTimeout(() => fetchDashboardData(), 2500);
       } else {
         showNotice("Failed to dispatch messages.");
       }
@@ -667,8 +695,12 @@ function DashboardApp() {
                 waReady={waReady}
                 qrImage={qrImage}
                 autoReply={autoReply}
+                autoPosterWishes={autoPosterWishes}
                 schedules={schedules}
+                contacts={contacts}
                 onToggleBot={handleToggleBot}
+                onToggleAutoWishes={handleToggleAutoWishes}
+                onRefreshData={fetchDashboardData}
               />
             </div>
 
@@ -724,8 +756,12 @@ function DashboardApp() {
             waReady={waReady}
             qrImage={qrImage}
             autoReply={autoReply}
+            autoPosterWishes={autoPosterWishes}
             schedules={schedules}
+            contacts={contacts}
             onToggleBot={handleToggleBot}
+            onToggleAutoWishes={handleToggleAutoWishes}
+            onRefreshData={fetchDashboardData}
           />
         )}
 

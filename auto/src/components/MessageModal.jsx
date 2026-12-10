@@ -245,6 +245,7 @@ export default function MessageModal({
   const [livePosterPreview, setLivePosterPreview] = useState("");
   const [posterError, setPosterError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState("");
 
   const [channels, setChannels] = useState({ whatsapp: true, email: true });
   const [mode, setMode] = useState("now");
@@ -268,35 +269,40 @@ export default function MessageModal({
     }
   }, [isOpen, initialCampaign, groupLabel, recipients, selectedTpl]);
 
+  // 250ms Debounced Live Preview for zero typing lag
   useEffect(() => {
     if (!isOpen || !attachPoster) return;
     let active = true;
 
-    renderPersonalizedPosterBase64({
-      occasionTitle,
-      rightTitleTop,
-      rightTitleBottom,
-      rightBadgeValue,
-      ribbonLine1,
-      ribbonLine2,
-      gradientThemeId,
-      message,
-      person: sampleRecipient,
-    })
-      .then((dataUrl) => {
-        if (active) {
-          setLivePosterPreview(dataUrl);
-          setPosterError("");
-        }
+    const timer = setTimeout(() => {
+      renderPersonalizedPosterBase64({
+        occasionTitle,
+        rightTitleTop,
+        rightTitleBottom,
+        rightBadgeValue,
+        ribbonLine1,
+        ribbonLine2,
+        gradientThemeId,
+        message,
+        person: sampleRecipient,
+        isPreview: true,
       })
-      .catch((err) => {
-        if (active) {
-          setPosterError(err.message);
-        }
-      });
+        .then((dataUrl) => {
+          if (active) {
+            setLivePosterPreview(dataUrl);
+            setPosterError("");
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            setPosterError(err.message);
+          }
+        });
+    }, 250);
 
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [
     isOpen,
@@ -347,6 +353,7 @@ export default function MessageModal({
     }
 
     setIsGenerating(true);
+    setGenProgress("");
     try {
       const activeTemplate =
         QUICK_TEMPLATES.find((t) => t.id === selectedTpl) || QUICK_TEMPLATES[0];
@@ -357,25 +364,36 @@ export default function MessageModal({
       let sharedPoster = "";
 
       if (attachPoster) {
-        enrichedRecipients = await Promise.all(
-          recipients.map(async (person) => {
-            const personMsg = !isCustomEdited
-              ? getMessageForRole(activeTemplate, person)
-              : message;
-            const personalPoster = await renderPersonalizedPosterBase64({
-              occasionTitle,
-              rightTitleTop,
-              rightTitleBottom,
-              rightBadgeValue,
-              ribbonLine1,
-              ribbonLine2,
-              gradientThemeId,
-              message: personMsg,
-              person,
-            });
-            return { ...person, posterImage: personalPoster };
-          })
-        );
+        enrichedRecipients = [];
+        for (let i = 0; i < recipients.length; i++) {
+          const person = recipients[i];
+          if (recipients.length > 1) {
+            setGenProgress(`(${i + 1}/${recipients.length})`);
+          }
+
+          const personMsg = !isCustomEdited
+            ? getMessageForRole(activeTemplate, person)
+            : message;
+
+          const personalPoster = await renderPersonalizedPosterBase64({
+            occasionTitle,
+            rightTitleTop,
+            rightTitleBottom,
+            rightBadgeValue,
+            ribbonLine1,
+            ribbonLine2,
+            gradientThemeId,
+            message: personMsg,
+            person,
+            isPreview: false,
+          });
+
+          enrichedRecipients.push({ ...person, posterImage: personalPoster });
+
+          if ((i + 1) % 8 === 0) {
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
         sharedPoster = enrichedRecipients[0]?.posterImage || livePosterPreview;
       }
 
@@ -398,6 +416,7 @@ export default function MessageModal({
       alert(`Could not generate poster: ${err.message}`);
     } finally {
       setIsGenerating(false);
+      setGenProgress("");
     }
   };
 
@@ -786,7 +805,7 @@ export default function MessageModal({
               </button>
               <button type="submit" className="btn-saffron" disabled={isGenerating}>
                 {isGenerating
-                  ? "Generating Posters..."
+                  ? `Generating Posters ${genProgress}...`
                   : mode === "schedule"
                   ? `Schedule (${recipients.length})`
                   : `Send Poster + Message (${recipients.length})`}

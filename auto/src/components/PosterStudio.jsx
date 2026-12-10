@@ -225,12 +225,14 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
     (o) => o.source === "Google Calendar"
   );
 
+  const targetRecipients = selectedMember ? [selectedMember] : contacts;
+
   return (
     <div style={{ display: "grid", gap: "1.25rem" }}>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "0.95fr 1.15fr",
+          gridTemplateColumns: "1fr 1fr",
           gap: "1.2rem",
           alignItems: "start",
         }}
@@ -247,10 +249,18 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
             Saksham Bharti Poster Studio
           </h2>
           <p style={{ margin: "0 0 0.9rem", color: "#475569", fontSize: "0.82rem" }}>
-            Uses <code>public/poster-template.png</code> for wishes and <code>public/event-template.png</code> for events & NGO occasions.
+            Uses <code>public/poster-template.png</code> for wishes and{" "}
+            <code>public/event-template.png</code> for events & NGO occasions.
           </p>
 
-          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: "0.4rem",
+              flexWrap: "wrap",
+              marginBottom: "0.85rem",
+            }}
+          >
             {STUDIO_PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -259,7 +269,10 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
                 style={{
                   padding: "0.38rem 0.7rem",
                   borderRadius: "7px",
-                  border: presetId === p.id ? "1.5px solid #2563eb" : "1px solid #cbd5e1",
+                  border:
+                    presetId === p.id
+                      ? "1.5px solid #2563eb"
+                      : "1px solid #cbd5e1",
                   background: presetId === p.id ? "#eff6ff" : "#f8fafc",
                   color: presetId === p.id ? "#1d4ed8" : "#334155",
                   fontWeight: 600,
@@ -288,8 +301,12 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
                   marginTop: "0.18rem",
                 }}
               >
-                <option value="classic">Classic Greeting Poster (Birthday / New Year)</option>
-                <option value="event">4-Centres Event Poster (Aajeevika / NGO Occasion)</option>
+                <option value="classic">
+                  Classic Greeting Poster (Birthday / New Year)
+                </option>
+                <option value="event">
+                  4-Centres Event Poster (Aajeevika / NGO Occasion)
+                </option>
               </select>
             </div>
 
@@ -335,7 +352,13 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
               />
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.45rem" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr 1fr",
+                gap: "0.45rem",
+              }}
+            >
               <div>
                 <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155" }}>
                   Right Top
@@ -387,7 +410,13 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
             </div>
 
             {templateType === "event" && (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: "0.45rem" }}>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1.4fr",
+                  gap: "0.45rem",
+                }}
+              >
                 <div>
                   <label style={{ fontSize: "0.72rem", fontWeight: 700, color: "#334155" }}>
                     Event Date
@@ -450,14 +479,10 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
               type="button"
               className="btn-saffron"
               onClick={() =>
-                onSendWithPoster(
-                  previewUrl,
-                  occasionTitle,
-                  selectedMember ? [selectedMember] : contacts
-                )
+                onSendWithPoster(previewUrl, occasionTitle, targetRecipients)
               }
             >
-              Send Poster ({selectedMember ? 1 : contacts.length})
+              Send Poster ({targetRecipients.length})
             </button>
             <button type="button" className="btn-outline" onClick={handleDownload}>
               Download PNG
@@ -465,28 +490,100 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
           </div>
         </div>
 
+        {/* Compact Live Poster Preview Card */}
         <div
           style={{
             background: "#ffffff",
             border: "1px solid #cbd5e1",
             borderRadius: "12px",
             padding: "1rem",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
           }}
         >
-          <h3 style={{ margin: "0 0 0.7rem", color: "#0b2545", fontSize: "0.98rem" }}>
-            Live Poster Preview
-          </h3>
+          <div
+            style={{
+              width: "100%",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "0.65rem",
+            }}
+          >
+            <h3 style={{ margin: 0, color: "#0b2545", fontSize: "0.98rem" }}>
+              Live Poster Preview
+            </h3>
+            <span style={{ fontSize: "0.74rem", color: "#64748b", fontWeight: 600 }}>
+              {templateType === "event" ? "4-Centres Event Format" : "Classic Format"}
+            </span>
+          </div>
+
           {errorMsg ? (
             <div style={{ color: "#b91c1c", fontSize: "0.84rem" }}>{errorMsg}</div>
           ) : (
             previewUrl && (
-              <img
-                src={previewUrl}
-                alt="Live Poster Preview"
-                style={{ width: "100%", borderRadius: "8px", border: "1px solid #cbd5e1" }}
-              />
+              <div
+                style={{
+                  width: "100%",
+                  height: "430px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "10px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "0.5rem",
+                  overflow: "hidden",
+                }}
+              >
+                <img
+                  src={previewUrl}
+                  alt="Live Poster Preview"
+                  style={{
+                    maxHeight: "100%",
+                    maxWidth: "100%",
+                    width: "auto",
+                    height: "auto",
+                    objectFit: "contain",
+                    borderRadius: "6px",
+                    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.12)",
+                  }}
+                />
+              </div>
             )
           )}
+
+          {/* Direct Action Bar right under preview */}
+          <div
+            style={{
+              width: "100%",
+              display: "flex",
+              gap: "0.6rem",
+              marginTop: "0.85rem",
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <button
+              type="button"
+              className="btn-saffron"
+              disabled={!previewUrl}
+              onClick={() =>
+                onSendWithPoster(previewUrl, occasionTitle, targetRecipients)
+              }
+            >
+              Send Poster Now ({targetRecipients.length})
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              disabled={!previewUrl}
+              onClick={handleDownload}
+            >
+              Download PNG
+            </button>
+          </div>
         </div>
       </div>
 
@@ -514,7 +611,9 @@ export default function PosterStudio({ contacts = [], onSendWithPoster }) {
               Next Year NGO Occasion & Venue Auto-Scheduler
             </h3>
             <p style={{ margin: "0.2rem 0 0", color: "#475569", fontSize: "0.82rem" }}>
-              Enter only Occasion Name, Date, and Venue. Text & 4-centres event poster are generated automatically and dispatched on that date alongside Google Calendar holidays & member birthdays.
+              Enter only Occasion Name, Date, and Venue. Text & 4-centres event poster
+              are generated automatically and dispatched on that date alongside Google
+              Calendar holidays & member birthdays.
             </p>
           </div>
           <span

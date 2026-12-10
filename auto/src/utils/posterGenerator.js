@@ -124,13 +124,22 @@ function tryLoadImage(src) {
   });
 }
 
+function resolveTemplateCategory(templateType = "classic", metaText = "") {
+  if (templateType === "event") return "event";
+  if (/aajeevika|ajivika|mahotsav|job\s*fair|rozgar|event|occasion/i.test(metaText)) {
+    return "event";
+  }
+  return "classic";
+}
+
 export async function loadDefaultPublicPoster(templateType = "classic") {
-  if (imageCache.has(templateType)) {
-    return imageCache.get(templateType);
+  const normalizedType = resolveTemplateCategory(templateType);
+  if (imageCache.has(normalizedType)) {
+    return imageCache.get(normalizedType);
   }
 
   const candidates =
-    templateType === "event"
+    normalizedType === "event"
       ? PUBLIC_EVENT_POSTER_CANDIDATES
       : PUBLIC_POSTER_CANDIDATES;
 
@@ -138,7 +147,7 @@ export async function loadDefaultPublicPoster(templateType = "classic") {
     try {
       const img = await tryLoadImage(candidate);
       const entry = { img, src: candidate };
-      imageCache.set(templateType, entry);
+      imageCache.set(normalizedType, entry);
       return entry;
     } catch {
       // Check next candidate filename in public folder
@@ -146,7 +155,7 @@ export async function loadDefaultPublicPoster(templateType = "classic") {
   }
 
   throw new Error(
-    templateType === "event"
+    normalizedType === "event"
       ? "Event poster image not found in auto/public/. Please save it as event-template.png."
       : "Blank poster image not found in auto/public/. Please save it as poster-template.png."
   );
@@ -270,7 +279,7 @@ function renderEventPosterLayout(
   const s = W / 1024;
   const yearStr = String(new Date().getFullYear());
 
-  // Safe right-hand cream canvas area: X from 47% to 95%, Y from 19% to 65%
+  // Safe right-hand cream canvas area: X from 47.5% to 95.5%, Y from 19% to 65%
   const areaLeft = W * 0.475;
   const areaRight = W * 0.955;
   const areaCenterX = (areaLeft + areaRight) / 2;
@@ -279,7 +288,7 @@ function renderEventPosterLayout(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  // 1. Top Badge Pill (e.g. "MEGA JOB FAIR • 2027")
+  // 1. Top Badge Pill (e.g. "MEGA JOB FAIR • 2026")
   const topLabel = `${String(rightTitleTop || "SPECIAL").replace(
     /\{year\}/gi,
     yearStr
@@ -440,9 +449,13 @@ export async function renderPersonalizedPosterBase64({
   eventVenue = "",
   person = null,
 } = {}) {
-  const { img } = await loadDefaultPublicPoster(templateType);
+  const effectiveType = resolveTemplateCategory(
+    templateType,
+    `${occasionTitle} ${rightTitleTop} ${rightTitleBottom}`
+  );
+  const { img } = await loadDefaultPublicPoster(effectiveType);
 
-  if (templateType === "event") {
+  if (effectiveType === "event") {
     return renderEventPosterLayout(img, {
       occasionTitle,
       rightTitleTop,
@@ -721,7 +734,6 @@ export async function renderPersonalizedPosterBase64({
   ctx.beginPath();
   ctx.moveTo(W * 0.06, H * 0.955);
   ctx.lineTo(W * 0.24, H * 0.955);
-  ctx.moveTo(W * 0.76, H * 0.955);
   ctx.lineTo(W * 0.94, H * 0.955);
   ctx.stroke();
 

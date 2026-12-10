@@ -1,1 +1,14 @@
-(echo node_modules/& echo */node_modules/& echo .wwebjs_auth/& echo */.wwebjs_auth/& echo .wwebjs_cache/& echo */.wwebjs_cache/& echo config.json& echo */config.json& echo auto-wishes-sent.json& echo */auto-wishes-sent.json& echo google-calendar-cache.json& echo */google-calendar-cache.json& echo .env) > .gitignore
+node_modules/
+dist/
+.env
+.env.local
+.wwebjs_auth/
+.wwebjs_cache/
+config.json
+users.json
+logs.json
+scheduled-jobs.json
+schedules.json
+auto-wishes-sent.json
+google-calendar-cache.json
+*.tmp

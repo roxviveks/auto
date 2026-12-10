@@ -1,15 +1,75 @@
 [
   {
-    "id": 1796788539278,
-    "name": "Shyam sharma",
-    "phone": "9958768916",
+    "id": 1796900046439,
+    "name": "Rita",
+    "phone": "9319123835",
+    "email": "rita@sakshambharti.org",
+    "role": "Leader",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "Admin",
+    "dob": "1991-11-14",
+    "createdAt": "2026-12-10T10:54:06.439Z"
+  },
+  {
+    "id": 1796898542248,
+    "name": "Sahil",
+    "phone": "7982033096",
+    "email": "",
+    "role": "Students",
+    "gender": "Male",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "FSD",
+    "dob": "2008-08-04",
+    "createdAt": "2026-12-10T10:29:02.248Z"
+  },
+  {
+    "id": 1796894134301,
+    "name": "Kaushal",
+    "phone": "9990442023",
     "email": "",
     "role": "Teacher",
     "gender": "Male",
     "center": "Vikas Nagar (VNC)",
-    "courseOrDept": "",
-    "dob": "2005-01-01",
-    "createdAt": "2026-12-09T03:55:39.278Z"
+    "courseOrDept": "FSD",
+    "dob": "2000-07-16",
+    "createdAt": "2026-12-10T09:15:34.301Z"
+  },
+  {
+    "id": 1796813841160,
+    "name": "Megha",
+    "phone": "9354890668",
+    "email": "meghakashyap2412@gmail.com",
+    "role": "Staff",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "Staff",
+    "dob": "1998-12-24",
+    "createdAt": "2026-12-09T10:57:21.160Z"
+  },
+  {
+    "id": 1796803968220,
+    "name": "Khushboo",
+    "phone": "9311858996",
+    "email": "",
+    "role": "Teacher",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "stiching",
+    "dob": "2005-03-06",
+    "createdAt": "2026-12-09T08:12:48.220Z"
+  },
+  {
+    "id": 1796801892002,
+    "name": "Nandani",
+    "phone": "9871092657",
+    "email": "nandani@sakshambharti.org",
+    "role": "Teacher",
+    "gender": "Female",
+    "center": "Vikas Nagar (VNC)",
+    "courseOrDept": "IT",
+    "dob": "2008-10-26",
+    "createdAt": "2026-12-09T07:38:12.002Z"
   },
   {
     "id": 1796713037252,
@@ -22,18 +82,6 @@
     "courseOrDept": "",
     "dob": "2008-09-08",
     "createdAt": "2026-12-09T03:40:27.112Z"
-  },
-  {
-    "id": 1796712047229,
-    "name": "Rita",
-    "phone": "9319123835",
-    "email": "rita@sakshambharti.org",
-    "role": "Leader",
-    "gender": "Female",
-    "center": "Vikas Nagar (VNC)",
-    "courseOrDept": "",
-    "dob": "1991-11-11",
-    "createdAt": "2026-12-09T03:42:06.690Z"
   },
   {
     "id": 1796711670207,
