@@ -1,4 +1,5 @@
 import { useState } from "react";
+import * as XLSX from "xlsx";
 
 const CENTERS = [
   "Vikas Nagar (VNC)",
@@ -23,6 +24,73 @@ export function formatSalutation(member) {
   return `Respected ${name} ${honorific}`;
 }
 
+function normalizeRole(rawRole) {
+  const val = String(rawRole || "").trim().toLowerCase();
+  if (!val) return "Students";
+  if (val.includes("teach") || val.includes("faculty") || val.includes("trainer"))
+    return "Teacher";
+  if (
+    val.includes("lead") ||
+    val.includes("ceo") ||
+    val.includes("head") ||
+    val.includes("director")
+  )
+    return "Leader";
+  if (val.includes("staff") || val.includes("coord") || val.includes("admin"))
+    return "Staff";
+  return "Students";
+}
+
+function normalizeCenter(rawCenter) {
+  const val = String(rawCenter || "").trim().toLowerCase();
+  if (!val) return "Vikas Nagar (VNC)";
+  if (val.includes("raghubir") || val.includes("rnc"))
+    return "Raghubir Nagar (RNC)";
+  if (val.includes("dwarka") || val.includes("spk")) return "Dwarka (SPK)";
+  if (val.includes("nangloi") || val === "nc" || val.includes("(nc)"))
+    return "Nangloi (NC)";
+  return "Vikas Nagar (VNC)";
+}
+
+function normalizeGender(rawGender) {
+  const val = String(rawGender || "").trim().toLowerCase();
+  if (val === "f" || val === "female" || val === "girl" || val === "woman")
+    return "Female";
+  return "Male";
+}
+
+function normalizeExcelDob(rawDob) {
+  if (!rawDob) return "";
+  if (typeof rawDob === "number") {
+    const parsed = XLSX.SSF.parse_date_code(rawDob);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const mm = String(parsed.m).padStart(2, "0");
+      const dd = String(parsed.d).padStart(2, "0");
+      return `${parsed.y}-${mm}-${dd}`;
+    }
+  }
+  const str = String(rawDob).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+  return str;
+}
+
+function extractField(rowObj, aliases) {
+  const keys = Object.keys(rowObj);
+  for (const alias of aliases) {
+    const foundKey = keys.find(
+      (k) => k.trim().toLowerCase().replace(/[^a-z0-9]/g, "") === alias
+    );
+    if (foundKey && rowObj[foundKey] !== undefined && rowObj[foundKey] !== "") {
+      return rowObj[foundKey];
+    }
+  }
+  return "";
+}
+
 export default function ContactForm({ onAddContact, onBulkImport }) {
   const [name, setName] = useState("");
   const [gender, setGender] = useState("Male");
@@ -32,6 +100,7 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
   const [center, setCenter] = useState("Vikas Nagar (VNC)");
   const [courseOrDept, setCourseOrDept] = useState("");
   const [dob, setDob] = useState("");
+  const [importStatus, setImportStatus] = useState("");
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -56,51 +125,134 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
     setDob("");
   };
 
-  const handleCSVUpload = (e) => {
+  const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
+    setImportStatus("Reading file...");
     const reader = new FileReader();
+
     reader.onload = (event) => {
-      const lines = event.target.result.split(/\r?\n/).filter(Boolean);
-      const imported = [];
+      try {
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
 
-      lines.forEach((line, index) => {
-        if (index === 0 && line.toLowerCase().includes("name")) return;
-        const parts = line.split(",").map((s) => s.trim());
-        const [csvName, csvPhone, csvEmail] = parts;
+        const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+        const imported = [];
 
-        const cleanPhone = (csvPhone || "").replace(/\D/g, "").slice(-10);
-        if (!csvName || cleanPhone.length !== 10) return;
+        jsonRows.forEach((row) => {
+          const rawName = extractField(row, [
+            "name",
+            "fullname",
+            "studentname",
+            "membername",
+            "candidatename",
+          ]);
+          const rawPhone = extractField(row, [
+            "phone",
+            "phonenumber",
+            "mobile",
+            "mobileno",
+            "mobilenumber",
+            "contact",
+            "contactno",
+            "whatsapp",
+            "whatsappnumber",
+          ]);
 
-        const fourthCol = (parts[3] || "").toLowerCase();
-        const hasGenderCol = fourthCol === "male" || fourthCol === "female";
+          const cleanName = String(rawName || "").trim();
+          const cleanPhone = String(rawPhone || "").replace(/\D/g, "").slice(-10);
 
-        const csvGender = hasGenderCol
-          ? fourthCol === "female"
-            ? "Female"
-            : "Male"
-          : "Male";
-        const csvRole = hasGenderCol ? parts[4] : parts[3];
-        const csvCenter = hasGenderCol ? parts[5] : parts[4];
-        const csvDept = hasGenderCol ? parts[6] : parts[5];
-        const csvDob = hasGenderCol ? parts[7] : parts[6];
+          if (!cleanName || cleanPhone.length !== 10) return;
 
-        imported.push({
-          name: csvName,
-          gender: csvGender,
-          phone: cleanPhone,
-          email: csvEmail || "",
-          role: ROLES.includes(csvRole) ? csvRole : "Students",
-          center: CENTERS.includes(csvCenter) ? csvCenter : "Vikas Nagar (VNC)",
-          courseOrDept: csvDept || "",
-          dob: csvDob || "",
+          const rawEmail = extractField(row, [
+            "email",
+            "emailid",
+            "emailaddress",
+            "mail",
+          ]);
+          const rawGender = extractField(row, ["gender", "sex"]);
+          const rawRole = extractField(row, [
+            "role",
+            "category",
+            "designation",
+            "type",
+          ]);
+          const rawCenter = extractField(row, [
+            "center",
+            "centre",
+            "branch",
+            "location",
+          ]);
+          const rawDept = extractField(row, [
+            "course",
+            "department",
+            "courseordepartment",
+            "courseordept",
+            "dept",
+            "trade",
+          ]);
+          const rawDob = extractField(row, [
+            "dob",
+            "dateofbirth",
+            "birthdate",
+            "birthday",
+          ]);
+
+          imported.push({
+            name: cleanName,
+            gender: normalizeGender(rawGender),
+            phone: cleanPhone,
+            email: String(rawEmail || "").trim(),
+            role: normalizeRole(rawRole),
+            center: normalizeCenter(rawCenter),
+            courseOrDept: String(rawDept || "").trim(),
+            dob: normalizeExcelDob(rawDob),
+          });
         });
-      });
 
-      if (imported.length > 0) onBulkImport(imported);
+        if (imported.length === 0) {
+          const rawArrays = XLSX.utils.sheet_to_json(worksheet, {
+            header: 1,
+            defval: "",
+          });
+          rawArrays.forEach((cols) => {
+            if (!Array.isArray(cols) || cols.length < 2) return;
+            const colName = String(cols[0] || "").trim();
+            const colPhone = String(cols[1] || "").replace(/\D/g, "").slice(-10);
+            if (!colName || colPhone.length !== 10) return;
+
+            imported.push({
+              name: colName,
+              gender: normalizeGender(cols[3]),
+              phone: colPhone,
+              email: String(cols[2] || "").trim(),
+              role: normalizeRole(cols[4]),
+              center: normalizeCenter(cols[5]),
+              courseOrDept: String(cols[6] || "").trim(),
+              dob: normalizeExcelDob(cols[7]),
+            });
+          });
+        }
+
+        if (imported.length > 0) {
+          setImportStatus(`✅ Imported ${imported.length} members`);
+          onBulkImport(imported);
+          setTimeout(() => setImportStatus(""), 4000);
+        } else {
+          setImportStatus("⚠️ No valid 10-digit contacts found in Excel/CSV");
+          setTimeout(() => setImportStatus(""), 5000);
+        }
+      } catch (err) {
+        console.error("Excel import error:", err);
+        setImportStatus("❌ Invalid Excel/CSV file");
+        setTimeout(() => setImportStatus(""), 5000);
+      }
     };
-    reader.readAsText(file);
+
+    reader.readAsArrayBuffer(file);
     e.target.value = "";
   };
 
@@ -110,79 +262,96 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
     role,
   });
 
-  const inputStyle = {
-    width: "100%",
-    padding: "0.56rem 0.72rem",
-    borderRadius: "7px",
-    border: "1px solid #cbd5e1",
-    fontSize: "0.84rem",
-    background: "#ffffff",
-    color: "#111827",
-    outline: "none",
-  };
-
   const labelTextStyle = {
     display: "block",
-    fontSize: "0.78rem",
-    fontWeight: 600,
-    color: "#1e293b",
+    fontSize: "0.73rem",
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.03em",
+    color: "#174b2e",
     marginBottom: "0.28rem",
   };
 
   return (
     <div
-      style={{
-        background: "#ffffff",
-        borderRadius: "10px",
-        border: "1.5px solid #1e2a78",
-        boxShadow: "0 4px 14px rgba(30, 42, 120, 0.08)",
-        overflow: "hidden",
-      }}
+      className="card"
+      style={{ padding: 0, overflow: "hidden", borderColor: "#bfe0cb" }}
     >
-      {/* Simple Header */}
+      {/* Forest Green Header */}
       <div
         style={{
-          background: "#1e2a78",
-          padding: "0.85rem 1.15rem",
+          background: "#174b2e",
+          padding: "0.9rem 1.2rem",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           gap: "0.5rem",
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "0.96rem", fontWeight: 700, color: "#ffffff" }}>
-          Add Member
+        <h3
+          style={{
+            margin: 0,
+            fontSize: "0.98rem",
+            fontWeight: 700,
+            color: "#ffffff",
+          }}
+        >
+          Add New Contact
         </h3>
 
         <label
-          title="CSV Format: Name,Phone,Email,Gender,Role,Center,Department,DOB"
+          title="Upload Excel (.xlsx, .xls) or CSV (.csv) with Name & Phone columns"
           style={{
-            background: "#ffffff",
-            color: "#1e2a78",
-            padding: "0.32rem 0.7rem",
-            borderRadius: "6px",
+            background: "#eaf5ee",
+            color: "#113822",
+            padding: "0.34rem 0.78rem",
+            borderRadius: "999px",
             fontSize: "0.74rem",
             fontWeight: 700,
             cursor: "pointer",
           }}
         >
-          Import CSV
-          <input type="file" accept=".csv,.txt" onChange={handleCSVUpload} hidden />
+          IMPORT CSV/EXCEL
+          <input
+            type="file"
+            accept=".xlsx,.xls,.csv,.txt"
+            onChange={handleFileUpload}
+            hidden
+          />
         </label>
       </div>
 
-      {/* Simple Clean Form */}
+      {importStatus && (
+        <div
+          style={{
+            background: "#eaf5ee",
+            color: "#174b2e",
+            padding: "0.48rem 1.2rem",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            borderBottom: "1px solid #bfe0cb",
+          }}
+        >
+          {importStatus}
+        </div>
+      )}
+
       <form
         onSubmit={handleSubmit}
         style={{
-          padding: "1.1rem 1.15rem",
+          padding: "1.15rem 1.2rem",
           display: "flex",
           flexDirection: "column",
-          gap: "0.8rem",
+          gap: "0.85rem",
         }}
       >
-        {/* Row 1: Full Name & Gender */}
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: "0.7rem" }}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1.4fr 1fr",
+            gap: "0.7rem",
+          }}
+        >
           <div>
             <label style={labelTextStyle}>Full Name *</label>
             <input
@@ -191,13 +360,18 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              style={inputStyle}
             />
           </div>
 
           <div>
             <label style={labelTextStyle}>Gender *</label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                gap: "0.4rem",
+              }}
+            >
               {["Male", "Female"].map((option) => {
                 const isSelected = gender === option;
                 return (
@@ -206,11 +380,13 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
                     type="button"
                     onClick={() => setGender(option)}
                     style={{
-                      padding: "0.54rem 0.4rem",
-                      borderRadius: "7px",
-                      border: isSelected ? "1.5px solid #1e2a78" : "1px solid #cbd5e1",
-                      background: isSelected ? "#1e2a78" : "#ffffff",
-                      color: isSelected ? "#ffffff" : "#334155",
+                      padding: "0.52rem 0.4rem",
+                      borderRadius: "10px",
+                      border: isSelected
+                        ? "1.5px solid #1e7e48"
+                        : "1px solid #c7d9ce",
+                      background: isSelected ? "#1e7e48" : "#f9fbf9",
+                      color: isSelected ? "#ffffff" : "#174b2e",
                       fontSize: "0.8rem",
                       fontWeight: 700,
                       cursor: "pointer",
@@ -224,27 +400,27 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
           </div>
         </div>
 
-        {/* Row 2: Mobile & Email */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+        <div className="form-row">
           <div>
             <label style={labelTextStyle}>Mobile Number *</label>
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
-                border: "1px solid #cbd5e1",
-                borderRadius: "7px",
+                border: "1px solid #c7d9ce",
+                borderRadius: "12px",
                 overflow: "hidden",
+                background: "#f9fbf9",
               }}
             >
               <span
                 style={{
-                  background: "#f8fafc",
-                  color: "#334155",
-                  padding: "0.56rem 0.55rem",
+                  background: "#eaf5ee",
+                  color: "#174b2e",
+                  padding: "0.58rem 0.6rem",
                   fontSize: "0.82rem",
                   fontWeight: 700,
-                  borderRight: "1px solid #cbd5e1",
+                  borderRight: "1px solid #c7d9ce",
                 }}
               >
                 +91
@@ -252,17 +428,13 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
               <input
                 type="tel"
                 maxLength="10"
-                placeholder="10-digit number"
+                placeholder="10-digit WhatsApp"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                onChange={(e) =>
+                  setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                }
                 required
-                style={{
-                  border: "none",
-                  padding: "0.56rem 0.65rem",
-                  fontSize: "0.84rem",
-                  width: "100%",
-                  outline: "none",
-                }}
+                style={{ border: "none", borderRadius: 0 }}
               />
             </div>
           </div>
@@ -271,23 +443,17 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
             <label style={labelTextStyle}>Email Address</label>
             <input
               type="email"
-              placeholder="name@gmail.com"
+              placeholder="name@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              style={inputStyle}
             />
           </div>
         </div>
 
-        {/* Row 3: Role & Training Center */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+        <div className="form-row">
           <div>
-            <label style={labelTextStyle}>Role *</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              style={inputStyle}
-            >
+            <label style={labelTextStyle}>Contact Category *</label>
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -301,7 +467,6 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
             <select
               value={center}
               onChange={(e) => setCenter(e.target.value)}
-              style={inputStyle}
             >
               {CENTERS.map((c) => (
                 <option key={c} value={c}>
@@ -312,8 +477,7 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
           </div>
         </div>
 
-        {/* Row 4: Course / Department & Date of Birth */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+        <div className="form-row">
           <div>
             <label style={labelTextStyle}>Course / Department</label>
             <input
@@ -321,7 +485,6 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
               placeholder="e.g., IT / Tally / Admin"
               value={courseOrDept}
               onChange={(e) => setCourseOrDept(e.target.value)}
-              style={inputStyle}
             />
           </div>
 
@@ -331,63 +494,31 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
               type="date"
               value={dob}
               onChange={(e) => setDob(e.target.value)}
-              style={inputStyle}
             />
           </div>
         </div>
 
-        {/* Simple Salutation Preview (Sir / Mam only, no Ji) */}
         <div
           style={{
-            background: "#f8fafc",
-            border: "1px solid #e2e8f0",
-            borderRadius: "7px",
-            padding: "0.5rem 0.75rem",
+            background: "#fcf9f2",
+            border: "1px solid #e6dcc8",
+            borderRadius: "10px",
+            padding: "0.52rem 0.78rem",
             fontSize: "0.78rem",
-            color: "#475569",
+            color: "#526b5c",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
-          <span>Greeting:</span>
-          <strong style={{ color: "#1e2a78" }}>{samplePreview}</strong>
+          <span>Greeting Preview:</span>
+          <strong style={{ color: "#174b2e" }}>{samplePreview}</strong>
         </div>
 
-        <button
-          type="submit"
-          style={{
-            width: "100%",
-            padding: "0.66rem 1rem",
-            borderRadius: "7px",
-            border: "none",
-            background: "#1e2a78",
-            color: "#ffffff",
-            fontSize: "0.86rem",
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
-          Save Member
+        <button type="submit" className="btn-green full-width">
+          SAVE CONTACT
         </button>
       </form>
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

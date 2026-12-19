@@ -1,6 +1,12 @@
 import { useState } from "react";
 
-const ROLE_FILTERS = ["All", "Student", "Teacher", "Chairman / Leadership", "Volunteer"];
+const ROLE_FILTERS = [
+  "All",
+  "Student",
+  "Teacher",
+  "Chairman / Leadership",
+  "Volunteer",
+];
 
 const normalizeRole = (rawRole) => {
   const r = (rawRole || "").toLowerCase();
@@ -63,20 +69,23 @@ export default function ContactDirectory({
     <section className="card">
       <div className="directory-header">
         <div>
-          <h2>Saksham Bharti Directory ({filteredContacts.length})</h2>
-          <p className="sub-caption">Students, Teachers & Chairman / Leadership</p>
+          <h2>Contact Management ({filteredContacts.length})</h2>
+          <p className="sub-caption">
+            Search, segment, and manage Saksham Bharti contacts
+          </p>
         </div>
 
         <div className="directory-controls">
           <input
             type="text"
             className="search-input"
-            placeholder="Search name, +91 number, center..."
+            placeholder="Search name, phone or email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           {filteredContacts.length > 0 && (
             <button
+              type="button"
               className="btn-saffron-sm"
               onClick={() =>
                 onMessageFiltered(
@@ -95,6 +104,7 @@ export default function ContactDirectory({
         {ROLE_FILTERS.map((role) => (
           <button
             key={role}
+            type="button"
             className={activeRole === role ? "pill active" : "pill"}
             onClick={() => setActiveRole(role)}
           >
@@ -112,29 +122,37 @@ export default function ContactDirectory({
             const isLeadership = displayRole === "Chairman / Leadership";
             const cleanDigits = String(c.phone || "").replace(/\D/g, "").slice(-10);
             return (
-              <div key={c.id} className={editingId === c.id ? "contact-item editing" : "contact-item"}>
+              <div
+                key={c.id}
+                className={
+                  editingId === c.id ? "contact-item editing" : "contact-item"
+                }
+              >
                 {editingId === c.id ? (
                   <div className="edit-grid">
                     <input
                       value={editData.name}
-                      onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+                      onChange={(e) =>
+                        setEditData({ ...editData, name: e.target.value })
+                      }
                     />
                     <div
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: "8px",
+                        border: "1px solid #c7d9ce",
+                        borderRadius: "12px",
                         overflow: "hidden",
-                        background: "#fff",
+                        background: "#ffffff",
                       }}
                     >
                       <span
                         style={{
                           padding: "0.45rem 0.55rem",
-                          background: "#e2e8f0",
+                          background: "#eaf5ee",
+                          color: "#174b2e",
                           fontWeight: 700,
-                          fontSize: "0.85rem",
+                          fontSize: "0.82rem",
                         }}
                       >
                         +91
@@ -145,34 +163,54 @@ export default function ContactDirectory({
                         onChange={(e) =>
                           setEditData({
                             ...editData,
-                            phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                            phone: e.target.value
+                              .replace(/\D/g, "")
+                              .slice(0, 10),
                           })
                         }
-                        style={{ border: "none", flex: 1, outline: "none" }}
+                        style={{ border: "none", borderRadius: 0 }}
                       />
                     </div>
                     <input
                       value={editData.email || ""}
                       placeholder="Email ID"
-                      onChange={(e) => setEditData({ ...editData, email: e.target.value })}
+                      onChange={(e) =>
+                        setEditData({ ...editData, email: e.target.value })
+                      }
                     />
                     <select
                       value={editData.role}
-                      onChange={(e) => setEditData({ ...editData, role: e.target.value })}
+                      onChange={(e) =>
+                        setEditData({ ...editData, role: e.target.value })
+                      }
                     >
                       <option value="Student">Student</option>
                       <option value="Teacher">Teacher</option>
-                      <option value="Chairman / Leadership">Chairman / Leadership</option>
+                      <option value="Chairman / Leadership">
+                        Chairman / Leadership
+                      </option>
                       <option value="Volunteer">Volunteer</option>
                     </select>
                     <div className="actions">
-                      <button className="btn-green" onClick={saveEdit}>Save</button>
-                      <button className="btn-outline" onClick={() => setEditingId(null)}>Cancel</button>
+                      <button
+                        type="button"
+                        className="btn-green"
+                        onClick={saveEdit}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={() => setEditingId(null)}
+                      >
+                        Cancel
+                      </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div className="contact-info">
+                    <div>
                       <div className="contact-top">
                         <strong>{c.name}</strong>
                         <span
@@ -184,21 +222,36 @@ export default function ContactDirectory({
                         >
                           {displayRole}
                         </span>
-                        <span className="center-tag">{c.center || "Rajouri Garden"}</span>
+                        <span className="center-tag">
+                          {c.center || "Vikas Nagar (VNC)"}
+                        </span>
                       </div>
                       <p className="phone-text">
-                        +91 {cleanDigits} {c.email ? `• ${c.email}` : ""} {c.dob ? `• DOB: ${c.dob}` : ""}
+                        +91 {cleanDigits} {c.email ? `• ${c.email}` : ""}{" "}
+                        {c.dob ? `• DOB: ${c.dob}` : ""}
                       </p>
                     </div>
 
                     <div className="actions">
-                      <button className="btn-outline" onClick={() => startEdit(c)}>
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        onClick={() => startEdit(c)}
+                      >
                         Edit
                       </button>
-                      <button className="btn-green" onClick={() => onMessageSingle(c)}>
+                      <button
+                        type="button"
+                        className="btn-green"
+                        onClick={() => onMessageSingle(c)}
+                      >
                         Message
                       </button>
-                      <button className="btn-danger" onClick={() => onDelete(c.id)}>
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        onClick={() => onDelete(c.id)}
+                      >
                         Remove
                       </button>
                     </div>

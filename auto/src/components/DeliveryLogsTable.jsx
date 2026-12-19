@@ -15,16 +15,16 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
       return {
         channel: "WhatsApp",
         contact: rawPhone.replace("(WA)", "").trim(),
-        bg: "#dcfce7",
-        color: "#15803d",
+        bg: "#eaf5ee",
+        color: "#1e7e48",
       };
     }
     if (rawPhone.includes("(Gmail)")) {
       return {
-        channel: "Gmail",
+        channel: "Email",
         contact: rawPhone.replace("(Gmail)", "").trim(),
-        bg: "#dbeafe",
-        color: "#1e40af",
+        bg: "#fef3c7",
+        color: "#b45309",
       };
     }
     if (rawPhone.includes("(SMS)")) {
@@ -38,8 +38,8 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
     return {
       channel: "Direct",
       contact: rawPhone,
-      bg: "#f1f5f9",
-      color: "#475569",
+      bg: "#eef5f0",
+      color: "#174b2e",
     };
   };
 
@@ -63,24 +63,25 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
     <section className="card">
       <div className="logs-header-bar">
         <div>
-          <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#1e2a78" }}>
-            Multi-Channel Delivery Logs ({logs.length})
+          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
+            Delivery Reports ({logs.length})
           </h2>
-          <p style={{ margin: "0.15rem 0 0", fontSize: "0.78rem", color: "#64748b" }}>
-            WhatsApp, Gmail & SMS delivery report
+          <p className="sub-caption">
+            WhatsApp & Email delivery lifecycle tracking
           </p>
         </div>
 
         {logs.length > 0 && onClearLogs && (
           <button type="button" className="btn-danger" onClick={onClearLogs}>
-            🗑 Clear Logs
+            Clear Logs
           </button>
         )}
       </div>
 
       {logs.length === 0 ? (
         <p className="empty-text">
-          No messages dispatched yet. Send a broadcast or test message to see logs here.
+          No messages dispatched yet. Send a broadcast or test message to see
+          logs here.
         </p>
       ) : (
         <div className="logs-scroll-box">
@@ -96,22 +97,37 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
             <tbody>
               {logs.map((log, idx) => {
                 const key = log.id || idx;
-                const { channel, contact, bg, color } = parseChannelInfo(log.phone);
+                const { channel, contact, bg, color } = parseChannelInfo(
+                  log.phone
+                );
                 const fullMsg = String(log.message || "");
                 const isLong = fullMsg.length > 105;
                 const isExpanded = Boolean(expandedIds[key]);
                 const displayedMsg =
-                  isLong && !isExpanded ? `${fullMsg.slice(0, 105)}...` : fullMsg;
+                  isLong && !isExpanded
+                    ? `${fullMsg.slice(0, 105)}...`
+                    : fullMsg;
 
                 return (
                   <tr key={key} className="smart-log-row">
-                    {/* 1. Recipient + Channel */}
                     <td className="log-col-recipient">
-                      <div style={{ fontWeight: 700, color: "#0f172a", fontSize: "0.85rem" }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          color: "#113822",
+                          fontSize: "0.85rem",
+                        }}
+                      >
                         {log.recipientName}
                       </div>
-                      <div style={{ fontSize: "0.74rem", color: "#64748b", marginTop: "0.12rem" }}>
-                        {log.center || "Rajouri Garden"}
+                      <div
+                        style={{
+                          fontSize: "0.74rem",
+                          color: "#526b5c",
+                          marginTop: "0.12rem",
+                        }}
+                      >
+                        {log.center || "Vikas Nagar (VNC)"}
                         {log.campaign ? ` • ${log.campaign}` : ""}
                       </div>
 
@@ -130,7 +146,7 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
                             color: color,
                             fontWeight: 700,
                             fontSize: "0.7rem",
-                            padding: "0.12rem 0.5rem",
+                            padding: "0.14rem 0.55rem",
                             borderRadius: "999px",
                           }}
                         >
@@ -139,7 +155,7 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
                         <span
                           style={{
                             fontSize: "0.75rem",
-                            color: "#334155",
+                            color: "#132a1c",
                             wordBreak: "break-all",
                           }}
                         >
@@ -148,7 +164,6 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
                       </div>
                     </td>
 
-                    {/* 2. Message Preview */}
                     <td className="log-col-message">
                       <div className="log-msg-bubble">
                         {displayedMsg}
@@ -168,7 +183,6 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
                       )}
                     </td>
 
-                    {/* 3. Status + Time */}
                     <td className="log-col-status">
                       <span
                         className={
@@ -177,7 +191,9 @@ export default function DeliveryLogsTable({ logs = [], onClearLogs }) {
                       >
                         {log.status}
                       </span>
-                      <div className="log-time-text">{formatTime(log.timestamp)}</div>
+                      <div className="log-time-text">
+                        {formatTime(log.timestamp)}
+                      </div>
                     </td>
                   </tr>
                 );

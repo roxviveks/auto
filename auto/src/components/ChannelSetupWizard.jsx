@@ -1,413 +1,517 @@
 import { useState, useEffect } from "react";
 import SakshamLogo from "./SakshamLogo";
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 export default function ChannelSetupWizard({
   currentUser,
-  initialPage = "whatsapp",
+  user,
+  initialPage,
   waReady,
   qrImage,
   emailConnected,
   connectedGmail,
+  emailStatus,
   onEmailConnected,
-  onEmailDisconnected,
-  onWhatsAppDisconnected,
   onCompleteSetup,
-  onLogout,
 }) {
-  const [activeStep, setActiveStep] = useState(initialPage);
-  const [gmailUser, setGmailUser] = useState("");
+  const activeUser = currentUser || user;
+  const isEmailConfigured = Boolean(emailConnected || emailStatus?.configured);
+  const activeGmailUser = connectedGmail || emailStatus?.user || "";
+
+  const [step, setStep] = useState(initialPage || "whatsapp");
+  const [emailProvider, setEmailProvider] = useState("gmail");
+  const [gmailUser, setGmailUser] = useState(activeGmailUser);
   const [gmailAppPass, setGmailAppPass] = useState("");
+  const [smtpHost, setSmtpHost] = useState("mail.sakshambharti.org");
+  const [smtpPort, setSmtpPort] = useState("465");
+  const [apiProvider, setApiProvider] = useState("brevo");
+  const [emailApiKey, setEmailApiKey] = useState("");
+  const [senderName, setSenderName] = useState("Saksham Bharti");
+
   const [loadingEmail, setLoadingEmail] = useState(false);
-  const [removingEmail, setRemovingEmail] = useState(false);
-  const [disconnectingWa, setDisconnectingWa] = useState(false);
-  const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
+  const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const [waRefreshTick, setWaRefreshTick] = useState(0);
 
   useEffect(() => {
-    setActiveStep(initialPage);
-    setStatusMsg({ type: "", text: "" });
+    if (initialPage) {
+      setStep(initialPage);
+      setFeedback({ type: "", text: "" });
+    }
   }, [initialPage]);
 
-  const switchStep = (step) => {
-    setActiveStep(step);
-    setStatusMsg({ type: "", text: "" });
+  useEffect(() => {
+    if (activeGmailUser && !gmailUser) {
+      setGmailUser(activeGmailUser);
+    }
+  }, [activeGmailUser]);
+
+  const handleEmailInputChange = (val) => {
+    setGmailUser(val);
+    const lower = val.trim().toLowerCase();
+    if (
+      lower.includes("@") &&
+      !lower.endsWith("@gmail.com") &&
+      !lower.endsWith("@googlemail.com")
+    ) {
+      const domainPart = lower.split("@")[1];
+      if (domainPart && emailProvider === "gmail") {
+        setEmailProvider("custom_smtp");
+        setSmtpHost(`mail.${domainPart}`);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (waReady && step === "whatsapp" && initialPage !== "whatsapp") {
+      const timer = setTimeout(() => {
+        setStep("email");
+        setFeedback({ type: "", text: "" });
+      }, 900);
+      return () => clearTimeout(timer);
+    }
+  }, [waReady, step, initialPage]);
+
+  const switchStep = (targetStep) => {
+    setStep(targetStep);
+    setFeedback({ type: "", text: "" });
+  };
+
+  const handleRefreshQr = async () => {
+    setWaRefreshTick((t) => t + 1);
+    setFeedback({
+      type: "info",
+      text: "Refreshing WhatsApp QR status from server...",
+    });
+    try {
+      const res = await fetch(`${API_URL}/status`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.waReady || data.whatsappReady) {
+          setFeedback({ type: "success", text: "WhatsApp is already connected!" });
+        } else if (data.qr || data.qrCode || data.qrImage) {
+          setFeedback({ type: "", text: "" });
+        } else {
+          setFeedback({
+            type: "info",
+            text: "Server is initializing WhatsApp session. Please wait 5-10 seconds...",
+          });
+        }
+      }
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: `Backend error: ${err.message}. Check that port 5000 is running.`,
+      });
+    }
   };
 
   const handleConnectEmail = async (e) => {
     e.preventDefault();
-    if (!gmailUser.trim() || !gmailAppPass.trim()) return;
+    if (!gmailUser.trim()) return;
+
+    if (emailProvider === "api_key" && !emailApiKey.trim()) return;
+    if (emailProvider !== "api_key" && !gmailAppPass.trim()) return;
 
     setLoadingEmail(true);
-    setStatusMsg({ type: "", text: "" });
+    setFeedback({ type: "", text: "" });
 
     try {
-      const res = await fetch(`${API_URL}/setup/email`, {
+      const payload = {
+        provider: emailProvider,
+        user: gmailUser.trim(),
+        gmailUser: gmailUser.trim(),
+        senderName: senderName.trim() || "Saksham Bharti",
+        appPassword: gmailAppPass.trim(),
+        gmailPass: gmailAppPass.trim(),
+        smtpHost: smtpHost.trim(),
+        smtpPort: Number(smtpPort) || 465,
+        apiProvider,
+        apiKey: emailApiKey.trim(),
+      };
+
+      const res = await fetch(`${API_URL}/settings/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          gmailUser: gmailUser.trim(),
-          gmailAppPass: gmailAppPass.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
-      const data = await res.json();
 
-      if (data.success) {
-        setGmailUser("");
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(
+          `Server returned HTTP ${res.status} (non-JSON). Check '/api/settings/email' route in backnd/server.js.`
+        );
+      }
+
+      if (res.ok && (data.success || data.emailConnected || data.emailConfigured)) {
         setGmailAppPass("");
-        setStatusMsg({ type: "success", text: data.message });
-        onEmailConnected(data.gmailUser);
+        setEmailApiKey("");
+        if (onEmailConnected) {
+          onEmailConnected(gmailUser.trim());
+        }
+        setFeedback({
+          type: "success",
+          text: `${
+            emailProvider === "gmail" ? "Gmail" : "Domain Email"
+          } (${gmailUser.trim()}) connected successfully!`,
+        });
       } else {
-        setStatusMsg({
+        setFeedback({
           type: "error",
-          text: data.error || "Gmail connection failed. Please check your App Password.",
+          text:
+            data.error ||
+            data.message ||
+            `HTTP ${res.status}: Invalid Email credentials or SMTP settings.`,
         });
       }
-    } catch {
-      setStatusMsg({
+    } catch (err) {
+      setFeedback({
         type: "error",
-        text: "Could not connect to the backend server.",
+        text: err.message || "Could not reach backend server on port 5000.",
       });
     } finally {
       setLoadingEmail(false);
     }
   };
 
-  const handleRemoveEmail = async () => {
-    setRemovingEmail(true);
-    setStatusMsg({ type: "", text: "" });
-
-    try {
-      const res = await fetch(`${API_URL}/setup/disconnect-email`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (data.success) {
-        setGmailUser("");
-        setGmailAppPass("");
-        setStatusMsg({
-          type: "info",
-          text: "Gmail removed. Enter your new Gmail ID and App Password below.",
-        });
-        onEmailDisconnected();
-      }
-    } catch {
-      setStatusMsg({
-        type: "error",
-        text: "Failed to remove Gmail connection.",
-      });
-    } finally {
-      setRemovingEmail(false);
-    }
+  const fieldLabel = {
+    display: "block",
+    fontSize: "0.75rem",
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.03em",
+    color: "#0F2B6B",
+    marginBottom: "0.28rem",
   };
 
-  const handleDisconnectWhatsApp = async () => {
-    setDisconnectingWa(true);
-    try {
-      await fetch(`${API_URL}/setup/disconnect-whatsapp`, { method: "POST" });
-      onWhatsAppDisconnected();
-    } catch {
-      // Ignore network error during disconnect
-    } finally {
-      setDisconnectingWa(false);
-    }
+  const primaryBlueBtn = {
+    background: "linear-gradient(135deg, #0F2B6B 0%, #1D4ED8 100%)",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "999px",
+    padding: "0.72rem 1.35rem",
+    fontWeight: 700,
+    fontSize: "0.86rem",
+    cursor: loadingEmail ? "not-allowed" : "pointer",
+    opacity: loadingEmail ? 0.75 : 1,
+    boxShadow: "0 8px 18px rgba(15, 43, 107, 0.24)",
+    transition: "all 0.2s ease",
+  };
+
+  const outlineBlueBtn = {
+    background: "#ffffff",
+    color: "#0F2B6B",
+    border: "1.5px solid #B8CCF4",
+    borderRadius: "999px",
+    padding: "0.66rem 1.2rem",
+    fontWeight: 700,
+    fontSize: "0.84rem",
+    cursor: "pointer",
+    transition: "all 0.2s ease",
+  };
+
+  const inputStyle = {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "0.68rem 0.9rem",
+    borderRadius: "12px",
+    border: "1.5px solid #CBD8F0",
+    background: "#F8FAFF",
+    color: "#0A1F4D",
+    fontSize: "0.88rem",
+    fontWeight: 600,
+    outline: "none",
   };
 
   return (
     <div
       style={{
         minHeight: "100vh",
-        background: "#ffffff",
+        background:
+          "linear-gradient(135deg, #07193D 0%, #0F2B6B 52%, #1D4ED8 100%)",
         padding: "2rem 1rem",
         display: "flex",
         justifyContent: "center",
-        alignItems: "flex-start",
+        alignItems: "center",
       }}
     >
-      <div style={{ width: "100%", maxWidth: "560px" }}>
-        {/* Top Centered Logo & Title */}
+      <div style={{ width: "100%", maxWidth: "640px" }}>
+        {/* Top Header */}
         <div style={{ textAlign: "center", marginBottom: "1.35rem" }}>
-          <div style={{ display: "inline-flex", justifyContent: "center" }}>
-            <SakshamLogo size={58} />
+          <div
+            style={{
+              display: "inline-flex",
+              justifyContent: "center",
+              background: "#ffffff",
+              borderRadius: "50%",
+              padding: "4px",
+              border: "2.5px solid #F37B21",
+              boxShadow: "0 10px 24px rgba(0, 0, 0, 0.28)",
+            }}
+          >
+            <SakshamLogo size={56} />
           </div>
           <h1
             style={{
-              margin: "0.65rem 0 0.25rem",
-              fontSize: "1.55rem",
+              margin: "0.7rem 0 0.25rem",
+              fontSize: "1.5rem",
               fontWeight: 800,
-              color: "#1e2a78",
-              letterSpacing: "-0.01em",
+              color: "#ffffff",
             }}
           >
-            Channel Connection Setup
+            Welcome, {activeUser?.fullName || activeUser?.username || "Admin"}!
           </h1>
-          <p style={{ margin: 0, fontSize: "0.88rem", color: "#64748b", fontWeight: 500 }}>
-            Welcome, {currentUser?.fullName} • Manage WhatsApp & Email
+          <p
+            style={{
+              margin: 0,
+              fontSize: "0.86rem",
+              color: "#CBD8F7",
+              fontWeight: 600,
+            }}
+          >
+            Connect your WhatsApp & Official Email before opening the dashboard
           </p>
         </div>
 
-        {/* Two Step Pill Tabs */}
+        {/* Main Card */}
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: "0.75rem",
-            marginBottom: "1.25rem",
+            background: "#ffffff",
+            border: "1px solid rgba(255, 255, 255, 0.2)",
+            borderRadius: "24px",
+            padding: "1.65rem",
+            boxShadow: "0 20px 44px rgba(4, 15, 40, 0.35)",
           }}
         >
-          {/* Tab 1: WhatsApp */}
-          <button
-            type="button"
-            onClick={() => switchStep("whatsapp")}
+          {/* Stepper Bar */}
+          <div
             style={{
-              padding: "0.72rem 0.9rem",
-              borderRadius: "10px",
-              border:
-                activeStep === "whatsapp"
-                  ? "2px solid #1e2a78"
-                  : "1.5px solid #93c5fd",
-              background:
-                activeStep === "whatsapp"
-                  ? "#dbeafe"
-                  : waReady
-                  ? "#dcfce7"
-                  : "#f8fafc",
-              color: "#0f172a",
-              fontWeight: 700,
-              fontSize: "0.86rem",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.45rem",
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: "0.65rem",
+              marginBottom: "1.25rem",
             }}
           >
-            <span>{waReady ? "✅" : "1."}</span>
-            <span>{waReady ? "1. WhatsApp Connected" : "Connect WhatsApp"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => switchStep("whatsapp")}
+              style={{
+                padding: "0.68rem 0.85rem",
+                borderRadius: "999px",
+                border:
+                  step === "whatsapp"
+                    ? "1.5px solid #1D4ED8"
+                    : "1px solid #DCE4F2",
+                background:
+                  step === "whatsapp"
+                    ? "#EEF4FF"
+                    : waReady
+                    ? "#F4F8FF"
+                    : "#F8FAFF",
+                color: "#0A1F4D",
+                fontWeight: 700,
+                fontSize: "0.82rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "0.45rem",
+              }}
+            >
+              <span>{waReady ? "✅" : "1."}</span>
+              <span>WhatsApp QR Setup</span>
+            </button>
 
-          {/* Tab 2: Email */}
-          <button
-            type="button"
-            onClick={() => switchStep("email")}
-            style={{
-              padding: "0.72rem 0.9rem",
-              borderRadius: "10px",
-              border:
-                activeStep === "email"
-                  ? "2px solid #1e2a78"
-                  : "1.5px solid #93c5fd",
-              background:
-                activeStep === "email"
-                  ? "#dbeafe"
-                  : emailConnected
-                  ? "#dcfce7"
-                  : "#f8fafc",
-              color: "#0f172a",
-              fontWeight: 700,
-              fontSize: "0.86rem",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.45rem",
-            }}
-          >
-            <span>{emailConnected ? "✅" : "2."}</span>
-            <span>{emailConnected ? "2. Email Connected" : "Connect Email"}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => switchStep("email")}
+              style={{
+                padding: "0.68rem 0.85rem",
+                borderRadius: "999px",
+                border:
+                  step === "email"
+                    ? "1.5px solid #1D4ED8"
+                    : "1px solid #DCE4F2",
+                background:
+                  step === "email"
+                    ? "#EEF4FF"
+                    : isEmailConfigured
+                    ? "#F4F8FF"
+                    : "#F8FAFF",
+                color: "#0A1F4D",
+                fontWeight: 700,
+                fontSize: "0.82rem",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "0.45rem",
+              }}
+            >
+              <span>{isEmailConfigured ? "✅" : "2."}</span>
+              <span>Email / Domain Setup</span>
+            </button>
+          </div>
 
-        {/* Main Step Card with Royal Blue Border */}
-        <div
-          style={{
-            background: "#f8fafc",
-            border: "2px solid #1e2a78",
-            borderRadius: "16px",
-            padding: "1.4rem",
-            boxShadow: "0 8px 24px rgba(30, 42, 120, 0.08)",
-          }}
-        >
-          {statusMsg.text && (
+          {feedback.text && (
             <div
               style={{
-                padding: "0.65rem 0.9rem",
-                borderRadius: "9px",
+                padding: "0.72rem 0.95rem",
+                borderRadius: "12px",
                 marginBottom: "1rem",
                 fontSize: "0.82rem",
                 fontWeight: 600,
-                background: statusMsg.type === "error" ? "#fee2e2" : "#eff6ff",
-                color: statusMsg.type === "error" ? "#991b1b" : "#1e2a78",
-                border: `1.5px solid ${statusMsg.type === "error" ? "#fca5a5" : "#93c5fd"}`,
+                background:
+                  feedback.type === "error"
+                    ? "#fee2e2"
+                    : feedback.type === "success"
+                    ? "#E5EFFE"
+                    : "#EEF4FF",
+                color:
+                  feedback.type === "error"
+                    ? "#991b1b"
+                    : feedback.type === "success"
+                    ? "#1D4ED8"
+                    : "#0F2B6B",
               }}
             >
-              {statusMsg.text}
+              {feedback.text}
             </div>
           )}
 
-          {/* ===================================================== */}
-          {/* STEP 1: WHATSAPP CONNECTION                           */}
-          {/* ===================================================== */}
-          {activeStep === "whatsapp" && (
-            <div>
+          {/* STEP 1: WHATSAPP QR */}
+          {step === "whatsapp" && (
+            <div style={{ textAlign: "center" }}>
               <h2
                 style={{
-                  margin: "0 0 0.3rem",
-                  fontSize: "1.22rem",
-                  fontWeight: 800,
-                  color: "#0f172a",
+                  margin: "0 0 0.35rem",
+                  fontSize: "1.12rem",
+                  color: "#0A1F4D",
                 }}
               >
-                Step 1: Connect to WhatsApp
+                Step 1: Link Official WhatsApp Number
               </h2>
               <p
                 style={{
                   margin: "0 0 1.1rem",
-                  fontSize: "0.84rem",
-                  color: "#475569",
-                  lineHeight: 1.45,
+                  fontSize: "0.83rem",
+                  color: "#54688D",
                 }}
               >
-                {waReady
-                  ? "Your WhatsApp account is connected and ready to send posters & greetings."
-                  : "Scan the QR code from WhatsApp → Linked Devices on your phone."}
+                Open WhatsApp on your phone → <strong>Linked Devices</strong> →
+                Scan the QR code below.
               </p>
 
               {waReady ? (
                 <div
                   style={{
-                    background: "#dcfce7",
-                    border: "1.5px solid #86efac",
-                    borderRadius: "12px",
-                    padding: "1rem 1.15rem",
+                    background: "#EEF4FF",
+                    border: "1px solid #C7D7F7",
+                    borderRadius: "16px",
+                    padding: "1.35rem",
+                    marginBottom: "1.1rem",
                   }}
                 >
-                  <div
-                    style={{
-                      color: "#15803d",
-                      fontWeight: 700,
-                      fontSize: "0.92rem",
-                      marginBottom: "0.65rem",
-                    }}
-                  >
-                    • Connected: WhatsApp Engine Active
+                  <div style={{ fontSize: "2rem", marginBottom: "0.3rem" }}>
+                    ✅
                   </div>
-                  <button
-                    type="button"
-                    disabled={disconnectingWa}
-                    onClick={handleDisconnectWhatsApp}
+                  <strong style={{ color: "#1D4ED8", fontSize: "1rem" }}>
+                    WhatsApp Gateway Connected & Online!
+                  </strong>
+                  <p
                     style={{
-                      background: "#fee2e2",
-                      color: "#dc2626",
-                      border: "none",
-                      borderRadius: "8px",
-                      padding: "0.52rem 0.95rem",
+                      margin: "0.3rem 0 0",
                       fontSize: "0.82rem",
-                      fontWeight: 700,
-                      cursor: "pointer",
+                      color: "#0F2B6B",
                     }}
                   >
-                    {disconnectingWa
-                      ? "Removing..."
-                      : "🗑️ Remove / Change WhatsApp"}
-                  </button>
+                    You can now proceed to Step 2 (Email Setup) or return to the
+                    dashboard.
+                  </p>
                 </div>
               ) : (
                 <div
                   style={{
-                    background: "#ffffff",
-                    border: "1.5px solid #93c5fd",
-                    borderRadius: "12px",
-                    padding: "1.35rem 1rem",
-                    textAlign: "center",
+                    background: "#F4F8FF",
+                    border: "1.5px dashed #1D4ED8",
+                    borderRadius: "18px",
+                    padding: "1.2rem",
+                    marginBottom: "1.1rem",
                   }}
                 >
                   {qrImage ? (
                     <>
                       <img
+                        key={waRefreshTick}
                         src={qrImage}
-                        alt="WhatsApp QR Code"
+                        alt="WhatsApp Link QR Code"
                         style={{
-                          width: "200px",
-                          height: "200px",
-                          borderRadius: "10px",
-                          border: "2px solid #1e2a78",
-                          padding: "6px",
+                          width: "210px",
+                          height: "210px",
+                          borderRadius: "14px",
+                          border: "2px solid #1D4ED8",
                           background: "#ffffff",
+                          padding: "6px",
                         }}
                       />
                       <p
                         style={{
-                          margin: "0.75rem 0 0",
-                          fontSize: "0.82rem",
-                          color: "#334155",
-                          fontWeight: 600,
+                          margin: "0.65rem 0 0",
+                          fontSize: "0.78rem",
+                          color: "#0F2B6B",
+                          fontWeight: 700,
                         }}
                       >
-                        Open WhatsApp → Menu (⋮) → Linked Devices → Link a Device
+                        Scan this QR code with your organization WhatsApp
                       </p>
                     </>
                   ) : (
-                    <div
-                      style={{
-                        padding: "2rem 1rem",
-                        fontSize: "0.84rem",
-                        color: "#1e2a78",
-                        fontWeight: 600,
-                      }}
-                    >
-                      ⏳ Generating WhatsApp QR Code... Please wait.
+                    <div style={{ padding: "1.5rem 0.5rem" }}>
+                      <p
+                        style={{
+                          margin: "0 0 0.7rem",
+                          fontSize: "0.85rem",
+                          color: "#54688D",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Waiting for WhatsApp QR from backend server...
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleRefreshQr}
+                        style={primaryBlueBtn}
+                      >
+                        Refresh QR Status
+                      </button>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Bottom Navigation */}
               <div
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginTop: "1.35rem",
-                  paddingTop: "1rem",
-                  borderTop: "1.5px solid #dbeafe",
                   gap: "0.6rem",
                 }}
               >
-                {onLogout ? (
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    style={{
-                      background: "#ffffff",
-                      color: "#1e2a78",
-                      border: "1.5px solid #93c5fd",
-                      borderRadius: "9px",
-                      padding: "0.58rem 1rem",
-                      fontSize: "0.83rem",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Logout
-                  </button>
-                ) : (
-                  <span />
-                )}
+                <button
+                  type="button"
+                  onClick={onCompleteSetup}
+                  style={outlineBlueBtn}
+                >
+                  Back to Dashboard
+                </button>
 
                 <button
                   type="button"
                   onClick={() => switchStep("email")}
-                  style={{
-                    background: "#1e2a78",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: "9px",
-                    padding: "0.62rem 1.25rem",
-                    fontSize: "0.85rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
+                  style={primaryBlueBtn}
                 >
                   Next: Email Setup →
                 </button>
@@ -415,226 +519,309 @@ export default function ChannelSetupWizard({
             </div>
           )}
 
-          {/* ===================================================== */}
-          {/* STEP 2: EMAIL (GMAIL) CONNECTION                      */}
-          {/* ===================================================== */}
-          {activeStep === "email" && (
+          {/* STEP 2: EMAIL / DOMAIN SETUP */}
+          {step === "email" && (
             <div>
               <h2
                 style={{
                   margin: "0 0 0.3rem",
-                  fontSize: "1.22rem",
-                  fontWeight: 800,
-                  color: "#0f172a",
+                  fontSize: "1.12rem",
+                  color: "#0A1F4D",
                 }}
               >
-                Step 2: Connect to Email (Gmail)
+                Step 2: Connect Official Email Gateway
               </h2>
               <p
                 style={{
                   margin: "0 0 1rem",
-                  fontSize: "0.84rem",
-                  color: "#475569",
-                  lineHeight: 1.45,
+                  fontSize: "0.82rem",
+                  color: "#54688D",
                 }}
               >
-                {emailConnected
-                  ? "Your Gmail ID is connected and ready to send emails & OTPs."
-                  : "Enter your Gmail ID and 16-letter Google App Password to send emails & OTPs."}
+                Connect Gmail or your custom domain email (
+                <code>@sakshambharti.org</code>) for automated event &
+                birthday posters.
               </p>
 
-              {/* App Password Info Banner */}
-              <div
-                style={{
-                  background: "#eff6ff",
-                  border: "1.5px solid #93c5fd",
-                  borderRadius: "10px",
-                  padding: "0.75rem 0.95rem",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "0.6rem",
-                  marginBottom: "1.1rem",
-                }}
-              >
-                <span style={{ fontSize: "0.84rem", color: "#1e3a8a", fontWeight: 500 }}>
-                  Need a Google App Password?
-                </span>
-
-                <a
-                  href="https://myaccount.google.com/apppasswords"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{
-                    background: "#1e2a78",
-                    color: "#ffffff",
-                    padding: "0.5rem 0.9rem",
-                    borderRadius: "8px",
-                    fontSize: "0.8rem",
-                    fontWeight: 700,
-                    textDecoration: "none",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.35rem",
-                  }}
-                >
-                  <span>🔑 Get App Password Key ↗</span>
-                </a>
-              </div>
-
-              {emailConnected ? (
+              {isEmailConfigured && (
                 <div
                   style={{
-                    background: "#dcfce7",
-                    border: "1.5px solid #86efac",
-                    borderRadius: "12px",
-                    padding: "1rem 1.15rem",
+                    background: "#EEF4FF",
+                    border: "1px solid #C7D7F7",
+                    borderRadius: "14px",
+                    padding: "0.75rem 1rem",
+                    marginBottom: "1rem",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    fontSize: "0.83rem",
+                    color: "#1D4ED8",
+                    fontWeight: 700,
                   }}
                 >
-                  <div
-                    style={{
-                      color: "#15803d",
-                      fontWeight: 700,
-                      fontSize: "0.92rem",
-                      marginBottom: "0.65rem",
-                      wordBreak: "break-all",
-                    }}
-                  >
-                    • Connected: {connectedGmail}
-                  </div>
+                  <span>✅ Connected: {activeGmailUser}</span>
+                  <span>Ready to send</span>
+                </div>
+              )}
 
+              {/* Provider Selector Pills */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr 1fr",
+                  gap: "0.4rem",
+                  background: "#EEF4FF",
+                  padding: "0.3rem",
+                  borderRadius: "999px",
+                  marginBottom: "1rem",
+                }}
+              >
+                {[
+                  { id: "gmail", label: "Google Gmail" },
+                  { id: "custom_smtp", label: "@sakshambharti SMTP" },
+                  { id: "api_key", label: "Domain API Key" },
+                ].map((tab) => (
                   <button
+                    key={tab.id}
                     type="button"
-                    disabled={removingEmail}
-                    onClick={handleRemoveEmail}
+                    onClick={() => setEmailProvider(tab.id)}
                     style={{
-                      background: "#fee2e2",
-                      color: "#dc2626",
+                      padding: "0.48rem 0.4rem",
+                      borderRadius: "999px",
                       border: "none",
-                      borderRadius: "8px",
-                      padding: "0.52rem 0.95rem",
-                      fontSize: "0.82rem",
+                      background:
+                        emailProvider === tab.id ? "#1D4ED8" : "transparent",
+                      color:
+                        emailProvider === tab.id ? "#ffffff" : "#0F2B6B",
                       fontWeight: 700,
+                      fontSize: "0.75rem",
                       cursor: "pointer",
                     }}
                   >
-                    {removingEmail ? "Removing..." : "🗑️ Remove / Change Gmail"}
+                    {tab.label}
                   </button>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleConnectEmail}
+                ))}
+              </div>
+
+              {emailProvider === "gmail" && (
+                <div
                   style={{
+                    background: "#F4F8FF",
+                    border: "1px solid #DCE4F2",
+                    borderRadius: "14px",
+                    padding: "0.7rem 0.9rem",
                     display: "flex",
-                    flexDirection: "column",
-                    gap: "0.95rem",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "0.6rem",
+                    marginBottom: "1rem",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "#0F2B6B",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Need a 16-letter Google App Password?
+                  </span>
+                  <a
+                    href="https://myaccount.google.com/apppasswords"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      ...primaryBlueBtn,
+                      padding: "0.44rem 0.95rem",
+                      fontSize: "0.76rem",
+                      textDecoration: "none",
+                      display: "inline-block",
+                    }}
+                  >
+                    Get App Password ↗
+                  </a>
+                </div>
+              )}
+
+              {emailProvider === "custom_smtp" && (
+                <div
+                  style={{
+                    background: "#F4F8FF",
+                    border: "1px solid #DCE4F2",
+                    borderRadius: "14px",
+                    padding: "0.7rem 0.9rem",
+                    fontSize: "0.8rem",
+                    color: "#0F2B6B",
+                    marginBottom: "1rem",
+                  }}
+                >
+                  <strong>Custom Domain Email (@sakshambharti.org):</strong>{" "}
+                  Enter your webmail address, email password, and SMTP Host
+                  (e.g., <code>mail.sakshambharti.org</code>).
+                </div>
+              )}
+
+              {emailProvider === "api_key" && (
+                <div
+                  style={{
+                    background: "#F4F8FF",
+                    border: "1px solid #DCE4F2",
+                    borderRadius: "14px",
+                    padding: "0.7rem 0.9rem",
+                    fontSize: "0.8rem",
+                    color: "#0F2B6B",
+                    marginBottom: "1rem",
+                  }}
+                >
+                  <strong>Domain Email API Key:</strong> Use your verified
+                  sender address (e.g., <code>info@sakshambharti.org</code>)
+                  with your Brevo, Resend, or SendGrid API Key.
+                </div>
+              )}
+
+              <form
+                onSubmit={handleConnectEmail}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.85rem",
+                }}
+              >
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns:
+                      emailProvider === "gmail" ? "1fr" : "1.3fr 1fr",
+                    gap: "0.65rem",
                   }}
                 >
                   <div>
-                    <label
-                      style={{
-                        display: "block",
-                        fontSize: "0.82rem",
-                        fontWeight: 700,
-                        color: "#1e293b",
-                        marginBottom: "0.35rem",
-                      }}
-                    >
-                      Organization Gmail ID
+                    <label style={fieldLabel}>
+                      {emailProvider === "gmail"
+                        ? "Organization Gmail ID"
+                        : "Official Domain Email ID"}
                     </label>
                     <input
                       type="email"
-                      placeholder="organization@gmail.com"
+                      style={inputStyle}
+                      placeholder={
+                        emailProvider === "gmail"
+                          ? "sakshambharti@gmail.com"
+                          : "info@sakshambharti.org"
+                      }
                       value={gmailUser}
-                      onChange={(e) => setGmailUser(e.target.value)}
+                      onChange={(e) => handleEmailInputChange(e.target.value)}
                       required
-                      style={{
-                        width: "100%",
-                        padding: "0.68rem 0.85rem",
-                        borderRadius: "10px",
-                        border: "1.5px solid #93c5fd",
-                        fontSize: "0.86rem",
-                        background: "#ffffff",
-                        outline: "none",
-                      }}
                     />
                   </div>
 
-                  <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: "0.35rem",
-                        gap: "0.5rem",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <label
-                        style={{
-                          fontSize: "0.82rem",
-                          fontWeight: 700,
-                          color: "#1e293b",
-                        }}
-                      >
-                        16-Letter Google App Password
-                      </label>
-                      <a
-                        href="https://myaccount.google.com/apppasswords"
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          fontSize: "0.78rem",
-                          fontWeight: 700,
-                          color: "#ea580c",
-                          textDecoration: "underline",
-                        }}
-                      >
-                        myaccount.google.com/apppasswords ↗
-                      </a>
+                  {emailProvider !== "gmail" && (
+                    <div>
+                      <label style={fieldLabel}>Display Sender Name</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        placeholder="Saksham Bharti"
+                        value={senderName}
+                        onChange={(e) => setSenderName(e.target.value)}
+                      />
                     </div>
-                    <input
-                      type="password"
-                      placeholder="xxxx xxxx xxxx xxxx"
-                      value={gmailAppPass}
-                      onChange={(e) => setGmailAppPass(e.target.value)}
-                      required
-                      style={{
-                        width: "100%",
-                        padding: "0.68rem 0.85rem",
-                        borderRadius: "10px",
-                        border: "1.5px solid #93c5fd",
-                        fontSize: "0.86rem",
-                        background: "#ffffff",
-                        outline: "none",
-                      }}
-                    />
-                  </div>
+                  )}
+                </div>
 
-                  <button
-                    type="submit"
-                    disabled={loadingEmail}
+                {emailProvider === "custom_smtp" && (
+                  <div
                     style={{
-                      width: "100%",
-                      padding: "0.72rem",
-                      borderRadius: "10px",
-                      border: "none",
-                      background: "#1e2a78",
-                      color: "#ffffff",
-                      fontSize: "0.88rem",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      marginTop: "0.2rem",
+                      display: "grid",
+                      gridTemplateColumns: "2fr 1fr",
+                      gap: "0.65rem",
                     }}
                   >
-                    {loadingEmail ? "Verifying Gmail..." : "Save & Connect Gmail"}
-                  </button>
-                </form>
-              )}
+                    <div>
+                      <label style={fieldLabel}>SMTP Server Host</label>
+                      <input
+                        type="text"
+                        style={inputStyle}
+                        placeholder="mail.sakshambharti.org"
+                        value={smtpHost}
+                        onChange={(e) => setSmtpHost(e.target.value)}
+                        required
+                      />
+                    </div>
 
-              {/* Bottom Navigation */}
+                    <div>
+                      <label style={fieldLabel}>SMTP Port</label>
+                      <select
+                        style={inputStyle}
+                        value={smtpPort}
+                        onChange={(e) => setSmtpPort(e.target.value)}
+                      >
+                        <option value="465">465 (SSL)</option>
+                        <option value="587">587 (TLS)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {emailProvider === "api_key" && (
+                  <div>
+                    <label style={fieldLabel}>Email API Provider</label>
+                    <select
+                      style={inputStyle}
+                      value={apiProvider}
+                      onChange={(e) => setApiProvider(e.target.value)}
+                    >
+                      <option value="brevo">Brevo (Sendinblue) API</option>
+                      <option value="resend">Resend API</option>
+                      <option value="sendgrid">SendGrid API</option>
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label style={fieldLabel}>
+                    {emailProvider === "gmail"
+                      ? "16-Letter Google App Password"
+                      : emailProvider === "custom_smtp"
+                      ? "Domain Email Password / SMTP Key"
+                      : "API Secret Key"}
+                  </label>
+                  <input
+                    type="password"
+                    style={inputStyle}
+                    placeholder={
+                      emailProvider === "gmail"
+                        ? "xxxx xxxx xxxx xxxx"
+                        : emailProvider === "custom_smtp"
+                        ? "Enter webmail password"
+                        : "xkeysib-xxxxxxxx / re_xxxxxxxx"
+                    }
+                    value={
+                      emailProvider === "api_key" ? emailApiKey : gmailAppPass
+                    }
+                    onChange={(e) =>
+                      emailProvider === "api_key"
+                        ? setEmailApiKey(e.target.value)
+                        : setGmailAppPass(e.target.value)
+                    }
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loadingEmail}
+                  style={{ ...primaryBlueBtn, width: "100%", marginTop: "0.2rem" }}
+                >
+                  {loadingEmail
+                    ? "Verifying Connection..."
+                    : emailProvider === "gmail"
+                    ? "Save & Connect Gmail"
+                    : "Save & Connect Domain Email"}
+                </button>
+              </form>
+
               <div
                 style={{
                   display: "flex",
@@ -642,23 +829,14 @@ export default function ChannelSetupWizard({
                   alignItems: "center",
                   marginTop: "1.35rem",
                   paddingTop: "1rem",
-                  borderTop: "1.5px solid #dbeafe",
+                  borderTop: "1px solid #DCE4F2",
                   gap: "0.6rem",
                 }}
               >
                 <button
                   type="button"
                   onClick={() => switchStep("whatsapp")}
-                  style={{
-                    background: "#ffffff",
-                    color: "#1e2a78",
-                    border: "1.5px solid #93c5fd",
-                    borderRadius: "9px",
-                    padding: "0.58rem 1rem",
-                    fontSize: "0.83rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
+                  style={outlineBlueBtn}
                 >
                   ← Back
                 </button>
@@ -666,16 +844,7 @@ export default function ChannelSetupWizard({
                 <button
                   type="button"
                   onClick={onCompleteSetup}
-                  style={{
-                    background: "#1e2a78",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: "9px",
-                    padding: "0.62rem 1.25rem",
-                    fontSize: "0.85rem",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
+                  style={primaryBlueBtn}
                 >
                   Continue to Dashboard →
                 </button>

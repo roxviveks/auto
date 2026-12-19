@@ -262,14 +262,15 @@ export default function MessageModal({
     setMessage(getMessageForRole(activeTemplate, recipients[0] || null));
 
     const matchedKey = Object.keys(OCCASION_GRADIENT_MAP).find((k) =>
-      String(initialCampaign || "").toLowerCase().includes(k.replace("_", " "))
+      String(initialCampaign || "")
+        .toLowerCase()
+        .includes(k.replace("_", " "))
     );
     if (matchedKey) {
       setGradientThemeId(OCCASION_GRADIENT_MAP[matchedKey]);
     }
   }, [isOpen, initialCampaign, groupLabel, recipients, selectedTpl]);
 
-  // 250ms Debounced Live Preview for zero typing lag
   useEffect(() => {
     if (!isOpen || !attachPoster) return;
     let active = true;
@@ -343,7 +344,7 @@ export default function MessageModal({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!channels.whatsapp && !channels.email) {
-      alert("Please select at least one delivery channel (WhatsApp or Gmail).");
+      alert("Please select at least one delivery channel (WhatsApp or Email).");
       return;
     }
 
@@ -420,47 +421,46 @@ export default function MessageModal({
     }
   };
 
+  const labelStyle = {
+    display: "block",
+    fontSize: "0.73rem",
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.03em",
+    color: "#174b2e",
+    marginBottom: "0.24rem",
+  };
+
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(15, 23, 42, 0.62)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-        padding: "1rem",
-      }}
-    >
+    <div className="modal-overlay">
       <div
         style={{
           background: "#ffffff",
-          borderRadius: "14px",
+          borderRadius: "20px",
           width: "100%",
           maxWidth: "1060px",
           maxHeight: "93vh",
           overflowY: "auto",
-          border: "1px solid #cbd5e1",
-          boxShadow: "0 20px 45px rgba(15, 23, 42, 0.28)",
+          border: "1px solid #d8e5dc",
+          boxShadow: "0 20px 45px rgba(17, 56, 34, 0.32)",
         }}
       >
         <div
           style={{
-            background: "#0b2545",
+            background: "#174b2e",
             color: "#ffffff",
-            padding: "0.9rem 1.3rem",
+            padding: "0.95rem 1.35rem",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: "1.05rem" }}>
-              Compose Poster & Message Outreach
+            <h3 style={{ margin: 0, fontSize: "1.06rem" }}>
+              Message Composer & Greeting Preview
             </h3>
-            <span style={{ fontSize: "0.78rem", color: "#93c5fd" }}>
-              Recipients: {groupLabel} ({recipients.length} member
+            <span style={{ fontSize: "0.78rem", color: "#b4d6c1" }}>
+              Recipient / Group: {groupLabel} ({recipients.length} member
               {recipients.length === 1 ? "" : "s"})
             </span>
           </div>
@@ -471,7 +471,7 @@ export default function MessageModal({
               background: "transparent",
               border: "none",
               color: "#ffffff",
-              fontSize: "1.35rem",
+              fontSize: "1.4rem",
               cursor: "pointer",
             }}
           >
@@ -482,24 +482,16 @@ export default function MessageModal({
         <form
           onSubmit={handleSubmit}
           style={{
-            padding: "1.15rem",
+            padding: "1.2rem",
             display: "grid",
             gridTemplateColumns: attachPoster ? "1fr 1.05fr" : "1fr",
-            gap: "1.15rem",
+            gap: "1.2rem",
           }}
         >
           <div>
             <div style={{ marginBottom: "0.75rem" }}>
-              <label
-                style={{
-                  display: "block",
-                  fontSize: "0.75rem",
-                  fontWeight: 700,
-                  color: "#0b2545",
-                  marginBottom: "0.3rem",
-                }}
-              >
-                Occasion Preset (Auto-Applies Gradient & Role-Based Messages)
+              <label style={labelStyle}>
+                Occasion (Auto-Applies Gradient & Role-Based Messages)
               </label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.38rem" }}>
                 {QUICK_TEMPLATES.map((tpl) => (
@@ -508,16 +500,17 @@ export default function MessageModal({
                     type="button"
                     onClick={() => handleTemplateChange(tpl.id)}
                     style={{
-                      padding: "0.35rem 0.65rem",
-                      borderRadius: "7px",
+                      padding: "0.36rem 0.72rem",
+                      borderRadius: "999px",
                       border:
                         selectedTpl === tpl.id
-                          ? "1.5px solid #2563eb"
-                          : "1px solid #cbd5e1",
-                      background: selectedTpl === tpl.id ? "#eff6ff" : "#f8fafc",
-                      color: selectedTpl === tpl.id ? "#1d4ed8" : "#334155",
+                          ? "1.5px solid #1e7e48"
+                          : "1px solid #d8e5dc",
+                      background:
+                        selectedTpl === tpl.id ? "#1e7e48" : "#f8fbf9",
+                      color: selectedTpl === tpl.id ? "#ffffff" : "#174b2e",
                       fontSize: "0.75rem",
-                      fontWeight: 600,
+                      fontWeight: 700,
                       cursor: "pointer",
                     }}
                   >
@@ -527,36 +520,12 @@ export default function MessageModal({
               </div>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "0.6rem",
-                marginBottom: "0.7rem",
-              }}
-            >
+            <div className="form-row" style={{ marginBottom: "0.7rem" }}>
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#334155",
-                  }}
-                >
-                  Poster Gradient Color
-                </label>
+                <label style={labelStyle}>Poster Gradient Color</label>
                 <select
                   value={gradientThemeId}
                   onChange={(e) => setGradientThemeId(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.44rem 0.6rem",
-                    borderRadius: "7px",
-                    border: "1px solid #cbd5e1",
-                    marginTop: "0.16rem",
-                    color: "#0b2545",
-                  }}
                 >
                   {Object.values(GRADIENT_THEMES).map((g) => (
                     <option key={g.id} value={g.id}>
@@ -567,100 +536,38 @@ export default function MessageModal({
               </div>
 
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#334155",
-                  }}
-                >
-                  Right Gold Highlight
-                </label>
+                <label style={labelStyle}>Right Gold Highlight</label>
                 <input
                   type="text"
                   value={rightBadgeValue}
                   onChange={(e) => setRightBadgeValue(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.44rem 0.6rem",
-                    borderRadius: "7px",
-                    border: "1px solid #cbd5e1",
-                    marginTop: "0.16rem",
-                  }}
                 />
               </div>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "0.6rem",
-                marginBottom: "0.7rem",
-              }}
-            >
+            <div className="form-row" style={{ marginBottom: "0.7rem" }}>
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#334155",
-                  }}
-                >
-                  Poster Occasion Title
-                </label>
+                <label style={labelStyle}>Poster Occasion Title</label>
                 <input
                   type="text"
                   value={occasionTitle}
                   onChange={(e) => setOccasionTitle(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.44rem 0.6rem",
-                    borderRadius: "7px",
-                    border: "1px solid #cbd5e1",
-                    marginTop: "0.16rem",
-                  }}
                 />
               </div>
 
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "#334155",
-                  }}
-                >
-                  Gmail Subject Line
-                </label>
+                <label style={labelStyle}>Email Subject Line</label>
                 <input
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.44rem 0.6rem",
-                    borderRadius: "7px",
-                    border: "1px solid #cbd5e1",
-                    marginTop: "0.16rem",
-                  }}
                 />
               </div>
             </div>
 
             <div style={{ marginBottom: "0.75rem" }}>
-              <label
-                style={{
-                  display: "block",
-                  fontSize: "0.74rem",
-                  fontWeight: 700,
-                  color: "#334155",
-                }}
-              >
-                Message Body (Use *text* for bold • Tailored per Role with Emojis)
+              <label style={labelStyle}>
+                Personalized Message (Use *text* for bold • Tailored per Role)
               </label>
               <textarea
                 rows={5}
@@ -670,46 +577,36 @@ export default function MessageModal({
                   setIsCustomEdited(true);
                 }}
                 required
-                style={{
-                  width: "100%",
-                  padding: "0.52rem 0.62rem",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  marginTop: "0.18rem",
-                  fontFamily: "inherit",
-                  fontSize: "0.83rem",
-                }}
               />
             </div>
 
             <div
               style={{
-                background: "#eff6ff",
-                border: "1px solid #bfdbfe",
-                borderRadius: "8px",
-                padding: "0.55rem 0.75rem",
+                background: "#eaf5ee",
+                border: "1px solid #bfe0cb",
+                borderRadius: "12px",
+                padding: "0.58rem 0.8rem",
                 marginBottom: "0.8rem",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}
             >
-              <label
-                style={{
-                  fontSize: "0.8rem",
-                  fontWeight: 700,
-                  color: "#0b2545",
-                  cursor: "pointer",
-                }}
-              >
+              <label className="checkbox-label" style={{ color: "#113822" }}>
                 <input
                   type="checkbox"
                   checked={attachPoster}
                   onChange={(e) => setAttachPoster(e.target.checked)}
-                />{" "}
+                />
                 Auto-Attach Personalized Poster
               </label>
-              <span style={{ fontSize: "0.72rem", color: "#1d4ed8", fontWeight: 600 }}>
+              <span
+                style={{
+                  fontSize: "0.72rem",
+                  color: "#1e7e48",
+                  fontWeight: 700,
+                }}
+              >
                 Role-tailored + Emojis
               </span>
             </div>
@@ -725,25 +622,31 @@ export default function MessageModal({
               }}
             >
               <div style={{ display: "flex", gap: "0.9rem" }}>
-                <label style={{ fontSize: "0.82rem", fontWeight: 600, color: "#0b2545" }}>
+                <label className="checkbox-label" style={{ color: "#113822" }}>
                   <input
                     type="checkbox"
                     checked={channels.whatsapp}
                     onChange={(e) =>
-                      setChannels((prev) => ({ ...prev, whatsapp: e.target.checked }))
+                      setChannels((prev) => ({
+                        ...prev,
+                        whatsapp: e.target.checked,
+                      }))
                     }
-                  />{" "}
+                  />
                   WhatsApp
                 </label>
-                <label style={{ fontSize: "0.82rem", fontWeight: 600, color: "#0b2545" }}>
+                <label className="checkbox-label" style={{ color: "#113822" }}>
                   <input
                     type="checkbox"
                     checked={channels.email}
                     onChange={(e) =>
-                      setChannels((prev) => ({ ...prev, email: e.target.checked }))
+                      setChannels((prev) => ({
+                        ...prev,
+                        email: e.target.checked,
+                      }))
                     }
-                  />{" "}
-                  Gmail
+                  />
+                  Email
                 </label>
               </div>
 
@@ -752,13 +655,13 @@ export default function MessageModal({
                   type="button"
                   onClick={() => setMode("now")}
                   style={{
-                    padding: "0.34rem 0.65rem",
-                    borderRadius: "6px",
-                    border: "1px solid #cbd5e1",
-                    background: mode === "now" ? "#0b2545" : "#f8fafc",
-                    color: mode === "now" ? "#ffffff" : "#334155",
+                    padding: "0.36rem 0.75rem",
+                    borderRadius: "999px",
+                    border: "1px solid #bfe0cb",
+                    background: mode === "now" ? "#1e7e48" : "#f8fbf9",
+                    color: mode === "now" ? "#ffffff" : "#174b2e",
                     fontSize: "0.75rem",
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: "pointer",
                   }}
                 >
@@ -768,13 +671,13 @@ export default function MessageModal({
                   type="button"
                   onClick={() => setMode("schedule")}
                   style={{
-                    padding: "0.34rem 0.65rem",
-                    borderRadius: "6px",
-                    border: "1px solid #cbd5e1",
-                    background: mode === "schedule" ? "#0b2545" : "#f8fafc",
-                    color: mode === "schedule" ? "#ffffff" : "#334155",
+                    padding: "0.36rem 0.75rem",
+                    borderRadius: "999px",
+                    border: "1px solid #bfe0cb",
+                    background: mode === "schedule" ? "#1e7e48" : "#f8fbf9",
+                    color: mode === "schedule" ? "#ffffff" : "#174b2e",
                     fontSize: "0.75rem",
-                    fontWeight: 600,
+                    fontWeight: 700,
                     cursor: "pointer",
                   }}
                 >
@@ -790,20 +693,25 @@ export default function MessageModal({
                   value={sendAt}
                   onChange={(e) => setSendAt(e.target.value)}
                   required
-                  style={{
-                    padding: "0.44rem 0.6rem",
-                    borderRadius: "7px",
-                    border: "1px solid #cbd5e1",
-                  }}
                 />
               </div>
             )}
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "0.6rem",
+              }}
+            >
               <button type="button" className="btn-outline" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="btn-saffron" disabled={isGenerating}>
+              <button
+                type="submit"
+                className="btn-saffron"
+                disabled={isGenerating}
+              >
                 {isGenerating
                   ? `Generating Posters ${genProgress}...`
                   : mode === "schedule"
@@ -816,47 +724,38 @@ export default function MessageModal({
           {attachPoster && (
             <div
               style={{
-                background: "#f8fafc",
-                border: "1px solid #cbd5e1",
-                borderRadius: "10px",
-                padding: "0.8rem",
+                background: "#fcf9f2",
+                border: "1px solid #e6dcc8",
+                borderRadius: "14px",
+                padding: "0.85rem",
               }}
             >
               <div
                 style={{
                   fontSize: "0.78rem",
                   fontWeight: 700,
-                  color: "#0b2545",
+                  color: "#174b2e",
                   marginBottom: "0.45rem",
                 }}
               >
-                Live Delivery Preview (
+                Live Greeting Preview (
                 {sampleRecipient
-                  ? `${sampleRecipient.name} • ${getRoleKey(sampleRecipient.role)}`
+                  ? `${sampleRecipient.name} • ${getRoleKey(
+                      sampleRecipient.role
+                    )}`
                   : "Recipient"}
                 )
               </div>
 
               {posterError ? (
-                <div
-                  style={{
-                    padding: "1rem",
-                    background: "#fef2f2",
-                    border: "1px solid #fecaca",
-                    borderRadius: "8px",
-                    color: "#b91c1c",
-                    fontSize: "0.8rem",
-                  }}
-                >
-                  {posterError}
-                </div>
+                <div className="auth-error">{posterError}</div>
               ) : (
                 livePosterPreview && (
                   <div
                     style={{
                       background: "#ffffff",
-                      border: "1px solid #cbd5e1",
-                      borderRadius: "8px",
+                      border: "1px solid #d8e5dc",
+                      borderRadius: "10px",
                       overflow: "hidden",
                     }}
                   >
@@ -869,8 +768,8 @@ export default function MessageModal({
                       style={{
                         padding: "0.75rem 0.9rem",
                         fontSize: "0.79rem",
-                        color: "#0f172a",
-                        borderTop: "1px solid #e2e8f0",
+                        color: "#132a1c",
+                        borderTop: "1px solid #e7f0ea",
                       }}
                     >
                       {renderFormattedPreviewNodes(

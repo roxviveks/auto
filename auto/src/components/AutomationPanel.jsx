@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -59,38 +59,79 @@ export default function AutomationPanel({
   };
 
   return (
-    <section className="card automation-card">
-      <div className="auto-header">
+    <section className="card">
+      <div className="automation-header">
         <div>
-          <h2>WhatsApp Automation Hub</h2>
-          <p className="sub-caption">Direct phone link, auto-reply bot & scheduled queue</p>
+          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>
+            Automation & Scheduled Queue
+          </h2>
+          <p className="sub-caption">
+            Auto-reply bot, birthday & calendar wishes (Asia/Kolkata IST)
+          </p>
         </div>
-        <span className={waReady ? "status-chip online" : "status-chip offline"}>
+        <span className={`conn-pill ${waReady ? "connected" : "disconnected"}`}>
           {waReady ? "● Connected" : "○ Disconnected"}
         </span>
       </div>
 
       {!waReady && (
-        <div className="qr-box">
+        <div
+          style={{
+            background: "#fcf9f2",
+            border: "1px solid #d8e5dc",
+            borderRadius: "14px",
+            padding: "1rem",
+            textAlign: "center",
+            marginBottom: "0.9rem",
+          }}
+        >
           {qrImage ? (
             <>
-              <img src={qrImage} alt="WhatsApp Link QR" className="qr-img" />
-              <p>
-                Open <strong>WhatsApp Linked Devices</strong> on your phone and scan this QR code.
+              <img
+                src={qrImage}
+                alt="WhatsApp Link QR"
+                style={{
+                  width: "170px",
+                  height: "170px",
+                  borderRadius: "10px",
+                  border: "1.5px solid #1e7e48",
+                }}
+              />
+              <p className="sub-caption" style={{ marginTop: "0.5rem" }}>
+                Open <strong>WhatsApp Linked Devices</strong> on your phone and
+                scan this QR code.
               </p>
             </>
           ) : (
-            <p className="muted-msg">
-              Frontend UI is active. QR code will appear here automatically once the backend server is started.
+            <p className="sub-caption">
+              QR code will appear here automatically once the backend server is
+              started.
             </p>
           )}
         </div>
       )}
 
-      <div className="bot-control-row">
+      {/* Mode Card 1: 24/7 Bot */}
+      <div
+        style={{
+          background: "#f8fbf9",
+          border: "1px solid #d8e5dc",
+          borderRadius: "14px",
+          padding: "0.85rem 1rem",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "0.6rem",
+        }}
+      >
         <div>
-          <strong>24/7 Auto-Reply Bot (HI / COURSES / ADDRESS)</strong>
-          <p className="sub-caption">Automatically replies when trainees or volunteers message you</p>
+          <strong style={{ fontSize: "0.88rem", color: "#113822" }}>
+            24/7 Auto-Reply Bot (HI / COURSES / ADDRESS)
+          </strong>
+          <p className="sub-caption">
+            Automatically replies when trainees or volunteers message you
+          </p>
         </div>
         <button
           type="button"
@@ -101,16 +142,37 @@ export default function AutomationPanel({
         </button>
       </div>
 
-      <div className="bot-control-row" style={{ marginTop: "0.75rem" }}>
+      {/* Mode Card 2: Automatic Occasion & Birthday Posters */}
+      <div
+        style={{
+          background: "#fcf9f2",
+          border: "1px solid #e6dcc8",
+          borderRadius: "14px",
+          padding: "0.85rem 1rem",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "0.6rem",
+          marginTop: "0.75rem",
+        }}
+      >
         <div>
-          <strong>Google Calendar + Birthday Auto Posters (09:00 AM IST)</strong>
+          <strong style={{ fontSize: "0.88rem", color: "#113822" }}>
+            Automatic Occasion & Birthday Posters (09:00 AM IST)
+          </strong>
           <p className="sub-caption">
-            Matches Google Calendar holidays, NGO planned events & DOB ({todaysBirthdays.length} birthday today)
+            Matches Google Calendar holidays, NGO events & DOB (
+            {todaysBirthdays.length} birthday today)
           </p>
           {wishFeedback && (
             <p
               className="sub-caption"
-              style={{ color: "#1d4ed8", fontWeight: 600, marginTop: "0.25rem" }}
+              style={{
+                color: "#1e7e48",
+                fontWeight: 700,
+                marginTop: "0.25rem",
+              }}
             >
               {wishFeedback}
             </p>
@@ -135,24 +197,45 @@ export default function AutomationPanel({
         </div>
       </div>
 
-      <div className="schedule-section">
-        <h4>Scheduled Auto-Messages ({schedules.length})</h4>
+      {/* Scheduled Queue */}
+      <div style={{ marginTop: "1rem" }}>
+        <h4
+          style={{
+            margin: "0 0 0.5rem",
+            fontSize: "0.85rem",
+            color: "#174b2e",
+            textTransform: "uppercase",
+            letterSpacing: "0.03em",
+          }}
+        >
+          Scheduled Queue ({schedules.length})
+        </h4>
         {schedules.length === 0 ? (
           <p className="sub-caption">No scheduled messages in the queue.</p>
         ) : (
-          <ul className="schedule-list">
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
             {schedules.map((job) => (
-              <li key={job.id}>
+              <div
+                key={job.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "0.55rem 0.8rem",
+                  background: "#f8fbf9",
+                  border: "1px solid #d8e5dc",
+                  borderRadius: "10px",
+                  fontSize: "0.82rem",
+                }}
+              >
                 <div>
                   <strong>{job.recipients.length} Recipient(s)</strong> •{" "}
                   <span>{new Date(job.sendAt).toLocaleString()}</span>
                 </div>
-                <span className={job.status === "sent" ? "badge badge-volunteer" : "badge badge-trainee"}>
-                  {job.status.toUpperCase()}
-                </span>
-              </li>
+                <span className="badge">{job.status.toUpperCase()}</span>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </div>
     </section>

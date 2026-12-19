@@ -40,6 +40,10 @@ export const GRADIENT_THEMES = {
     brushEnd: "rgba(234, 179, 8, 0.94)",
     ribbonBg: "#062356",
     ribbonBorder: "#facc15",
+    eventPrimary: "#0b2545",
+    eventAccent: "#d97706",
+    eventBgTop: "#fef3c7",
+    eventBgBottom: "#fffbeb",
   },
   saffron_emerald: {
     id: "saffron_emerald",
@@ -55,6 +59,10 @@ export const GRADIENT_THEMES = {
     brushEnd: "rgba(245, 158, 11, 0.95)",
     ribbonBg: "#0f3d3e",
     ribbonBorder: "#fde047",
+    eventPrimary: "#0f3d3e",
+    eventAccent: "#ea580c",
+    eventBgTop: "#ffedd5",
+    eventBgBottom: "#f0fdfa",
   },
   royal_magenta: {
     id: "royal_magenta",
@@ -70,6 +78,10 @@ export const GRADIENT_THEMES = {
     brushEnd: "rgba(217, 119, 6, 0.94)",
     ribbonBg: "#1e1b4b",
     ribbonBorder: "#facc15",
+    eventPrimary: "#1e1b4b",
+    eventAccent: "#be123c",
+    eventBgTop: "#ede9fe",
+    eventBgBottom: "#fff1f2",
   },
   ocean_amber: {
     id: "ocean_amber",
@@ -85,6 +97,10 @@ export const GRADIENT_THEMES = {
     brushEnd: "rgba(234, 179, 8, 0.94)",
     ribbonBg: "#0c4a6e",
     ribbonBorder: "#facc15",
+    eventPrimary: "#0c4a6e",
+    eventAccent: "#f59e0b",
+    eventBgTop: "#e0f2fe",
+    eventBgBottom: "#fffbeb",
   },
   festive_crimson: {
     id: "festive_crimson",
@@ -100,6 +116,10 @@ export const GRADIENT_THEMES = {
     brushEnd: "rgba(202, 138, 4, 0.95)",
     ribbonBg: "#450a0a",
     ribbonBorder: "#fde047",
+    eventPrimary: "#450a0a",
+    eventAccent: "#d97706",
+    eventBgTop: "#fee2e2",
+    eventBgBottom: "#fefce8",
   },
 };
 
@@ -113,6 +133,8 @@ export const OCCASION_GRADIENT_MAP = {
 };
 
 const imageCache = new Map();
+let cachedCircularLogo = null;
+let circularLogoAttempted = false;
 
 function tryLoadImage(src) {
   return new Promise((resolve, reject) => {
@@ -124,8 +146,23 @@ function tryLoadImage(src) {
   });
 }
 
+async function preloadCircularLogo() {
+  if (circularLogoAttempted) return cachedCircularLogo;
+  circularLogoAttempted = true;
+  for (const path of ["/logo.jpg", "/logo.jpeg", "/logo.png"]) {
+    try {
+      cachedCircularLogo = await tryLoadImage(path);
+      return cachedCircularLogo;
+    } catch {
+      // Check next candidate
+    }
+  }
+  return null;
+}
+
 function resolveTemplateCategory(templateType = "classic", metaText = "") {
   if (templateType === "event") return "event";
+  if (templateType === "classic") return "classic";
   if (/aajeevika|ajivika|mahotsav|job\s*fair|rozgar|event|occasion/i.test(metaText)) {
     return "event";
   }
@@ -154,11 +191,92 @@ export async function loadDefaultPublicPoster(templateType = "classic") {
     }
   }
 
-  throw new Error(
-    normalizedType === "event"
-      ? "Event poster image not found in auto/public/. Please save it as event-template.png."
-      : "Blank poster image not found in auto/public/. Please save it as poster-template.png."
+  const fallbackEntry = { img: null, src: "built-in" };
+  imageCache.set(normalizedType, fallbackEntry);
+  return fallbackEntry;
+}
+
+function drawOrnamentalDivider(ctx, cx, y, halfWidth, primaryColor, accentColor, s) {
+  ctx.save();
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 3 * s;
+
+  ctx.beginPath();
+  ctx.moveTo(cx - halfWidth, y);
+  ctx.lineTo(cx - 18 * s, y);
+  ctx.moveTo(cx + 18 * s, y);
+  ctx.lineTo(cx + halfWidth, y);
+  ctx.stroke();
+
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.moveTo(cx, y - 9 * s);
+  ctx.lineTo(cx + 10 * s, y);
+  ctx.lineTo(cx, y + 9 * s);
+  ctx.lineTo(cx - 10 * s, y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx - 26 * s, y, 3.5 * s, 0, Math.PI * 2);
+  ctx.arc(cx + 26 * s, y, 3.5 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawSakshamBhartiLogo(ctx, cx, cy, radius) {
+  ctx.save();
+
+  const ringGrad = ctx.createLinearGradient(
+    cx - radius,
+    cy - radius,
+    cx + radius,
+    cy + radius
   );
+  ringGrad.addColorStop(0, "#f97316");
+  ringGrad.addColorStop(0.5, "#facc15");
+  ringGrad.addColorStop(1, "#1d4ed8");
+
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  const innerR = radius * 0.9;
+
+  if (cachedCircularLogo) {
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.drawImage(
+      cachedCircularLogo,
+      cx - innerR,
+      cy - innerR,
+      innerR * 2,
+      innerR * 2
+    );
+  } else {
+    ctx.fillStyle = "#061e42";
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${Math.round(radius * 0.52)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText("SB", cx, cy + radius * 0.14);
+  }
+
+  ctx.restore();
 }
 
 export function buildPosterSalutation(person) {
@@ -248,9 +366,6 @@ function formatBodyParagraphs(rawMessage, person, maxParas = 2) {
   return paragraphs.slice(0, maxParas);
 }
 
-// =========================================================
-// RENDERER FOR NEW 4-CENTRES EVENT / NGO OCCASION TEMPLATE
-// =========================================================
 function renderEventPosterLayout(
   img,
   {
@@ -260,35 +375,106 @@ function renderEventPosterLayout(
     rightBadgeValue = String(new Date().getFullYear()),
     ribbonLine1 = "Connecting Youth...",
     ribbonLine2 = "With Top Employers",
+    gradientThemeId = "ocean_amber",
     message = "",
     eventDate = "",
+    eventTime = "",
     eventVenue = "",
     person = null,
   }
 ) {
+  const theme = GRADIENT_THEMES[gradientThemeId] || GRADIENT_THEMES.ocean_amber;
   const canvas = document.createElement("canvas");
-  const W = img.naturalWidth || 1024;
-  const H = img.naturalHeight || 1536;
+  const W = img?.naturalWidth || 1024;
+  const H = img?.naturalHeight || 1536;
   canvas.width = W;
   canvas.height = H;
 
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, W, H);
-  ctx.drawImage(img, 0, 0, W, H);
 
   const s = W / 1024;
   const yearStr = String(new Date().getFullYear());
 
-  // Safe right-hand cream canvas area: X from 47.5% to 95.5%, Y from 19% to 65%
-  const areaLeft = W * 0.475;
-  const areaRight = W * 0.955;
+  if (img) {
+    ctx.drawImage(img, 0, 0, W, H);
+    ctx.save();
+    ctx.globalAlpha = 0.14;
+    ctx.fillStyle = theme.eventAccent;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  } else {
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, theme.eventBgTop);
+    bgGrad.addColorStop(0.5, "#ffffff");
+    bgGrad.addColorStop(1, theme.eventBgBottom);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = theme.eventPrimary;
+    ctx.lineWidth = 14 * s;
+    ctx.strokeRect(24 * s, 24 * s, W - 48 * s, H - 48 * s);
+
+    ctx.fillStyle = theme.eventPrimary;
+    ctx.beginPath();
+    ctx.roundRect(44 * s, 44 * s, W - 88 * s, 185 * s, 20 * s);
+    ctx.fill();
+
+    drawSakshamBhartiLogo(ctx, 138 * s, 136 * s, 66 * s);
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 ${Math.round(48 * s)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText("SAKSHAM BHARTI", 228 * s, 106 * s);
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = `700 ${Math.round(24 * s)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText(
+      "Skill Development Training Center • Empowering Youth",
+      228 * s,
+      152 * s
+    );
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = `600 ${Math.round(19 * s)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText("Learn • Skill • Grow • Self-Reliant India", 228 * s, 188 * s);
+
+    ctx.fillStyle = theme.eventPrimary;
+    ctx.beginPath();
+    ctx.roundRect(44 * s, H - 175 * s, W - 88 * s, 130 * s, 18 * s);
+    ctx.fill();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fde047";
+    ctx.font = `italic 700 ${Math.round(22 * s)}px Georgia, serif`;
+    ctx.fillText("Our Four Delhi Training Centers", W / 2, H - 135 * s);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `700 ${Math.round(22 * s)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText(
+      "Vikas Nagar (VNC)  •  Raghubir Nagar (RNC)  •  Dwarka (SPK)  •  Nangloi (NC)",
+      W / 2,
+      H - 85 * s,
+      W - 130 * s
+    );
+  }
+
+  const areaLeft = img ? W * 0.455 : W * 0.08;
+  const areaRight = img ? W * 0.965 : W * 0.92;
   const areaCenterX = (areaLeft + areaRight) / 2;
   const maxContentW = areaRight - areaLeft;
+
+  const cardTop = img ? H * 0.175 : H * 0.17;
+  const cardHeight = img ? H * 0.485 : H * 0.68;
+
+  if (img) {
+    drawSakshamBhartiLogo(ctx, areaRight - 44 * s, cardTop + 44 * s, 35 * s);
+  }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  // 1. Top Badge Pill (e.g. "MEGA JOB FAIR • 2026")
   const topLabel = `${String(rightTitleTop || "SPECIAL").replace(
     /\{year\}/gi,
     yearStr
@@ -299,11 +485,14 @@ function renderEventPosterLayout(
     .trim()
     .toUpperCase();
 
-  const pillW = Math.min(maxContentW * 0.92, 430 * s);
-  const pillH = 44 * s;
-  ctx.fillStyle = "#0b2545";
+  const pillW = Math.min(maxContentW * (img ? 0.78 : 0.74), 470 * s);
+  const pillH = 46 * s;
+  const pillX = img ? areaCenterX - 28 * s - pillW / 2 : areaCenterX - pillW / 2;
+  const pillY = cardTop + 22 * s;
+
+  ctx.fillStyle = theme.eventPrimary;
   ctx.beginPath();
-  ctx.roundRect(areaCenterX - pillW / 2, H * 0.195, pillW, pillH, 22 * s);
+  ctx.roundRect(pillX, pillY, pillW, pillH, 23 * s);
   ctx.fill();
 
   ctx.strokeStyle = "#f59e0b";
@@ -311,104 +500,106 @@ function renderEventPosterLayout(
   ctx.stroke();
 
   ctx.fillStyle = "#fde047";
-  ctx.font = `800 ${Math.round(21 * s)}px "Segoe UI", Arial, sans-serif`;
-  ctx.fillText(topLabel, areaCenterX, H * 0.195 + pillH / 2, pillW * 0.9);
+  ctx.font = `800 ${Math.round(20 * s)}px "Segoe UI", Arial, sans-serif`;
+  ctx.fillText(topLabel, pillX + pillW / 2, pillY + pillH / 2, pillW * 0.92);
 
-  // 2. Main Event Title (2-line wrap support)
   const resolvedTitle = String(occasionTitle || "Aajeevika Mahotsav!").replace(
     /\{year\}/gi,
     yearStr
   );
-  ctx.fillStyle = "#b91c1c";
-  ctx.font = `900 ${Math.round(48 * s)}px Georgia, "Times New Roman", serif`;
-  const titleLines = wrapLines(ctx, resolvedTitle, maxContentW * 0.96, 2);
-  let cursorY = H * 0.258;
+  const titleSize = Math.round((img ? 54 : 66) * s);
+  ctx.font = `italic 900 ${titleSize}px Georgia, "Palatino Linotype", "Times New Roman", serif`;
+
+  const titleLines = wrapLines(ctx, resolvedTitle, maxContentW * 0.94, 2);
+  let cursorY = pillY + pillH + 52 * s;
+
   titleLines.forEach((line) => {
-    ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.96);
-    cursorY += 54 * s;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+    ctx.fillText(line, areaCenterX + 2.5 * s, cursorY + 3 * s, maxContentW * 0.94);
+
+    const titleGrad = ctx.createLinearGradient(
+      areaCenterX - 180 * s,
+      cursorY - 25 * s,
+      areaCenterX + 180 * s,
+      cursorY + 25 * s
+    );
+    titleGrad.addColorStop(0, theme.accentRed);
+    titleGrad.addColorStop(0.5, "#dc2626");
+    titleGrad.addColorStop(1, theme.eventPrimary);
+
+    ctx.fillStyle = titleGrad;
+    ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.94);
+    cursorY += (img ? 56 : 70) * s;
   });
 
-  // Decorative Gold Divider
-  ctx.strokeStyle = "#d97706";
-  ctx.lineWidth = 4 * s;
-  ctx.beginPath();
-  ctx.moveTo(areaCenterX - 150 * s, cursorY - 12 * s);
-  ctx.lineTo(areaCenterX + 150 * s, cursorY - 12 * s);
-  ctx.stroke();
-  cursorY += 16 * s;
-
-  // 3. Personalized Salutation
-  ctx.fillStyle = "#0b2545";
-  ctx.font = `italic 700 ${Math.round(25 * s)}px Georgia, serif`;
-  ctx.fillText(
-    buildEventSalutation(person),
+  drawOrnamentalDivider(
+    ctx,
     areaCenterX,
-    cursorY,
-    maxContentW * 0.95
+    cursorY - 12 * s,
+    Math.min(maxContentW * 0.36, 175 * s),
+    theme.eventAccent,
+    theme.eventPrimary,
+    s
   );
-  cursorY += 38 * s;
+  cursorY += 22 * s;
 
-  // 4. Event Description Paragraphs
+  const salutationText = buildEventSalutation(person);
+  const salFontSize = Math.round((img ? 30 : 35) * s);
+  ctx.font = `italic 800 ${salFontSize}px Georgia, "Palatino Linotype", serif`;
+
+  ctx.fillStyle = theme.eventPrimary;
+  ctx.fillText(salutationText, areaCenterX, cursorY, maxContentW * 0.94);
+  cursorY += 44 * s;
+
   const paragraphs = formatBodyParagraphs(message, person, 2);
-  const bodyFontSize = Math.round(22 * s);
-  ctx.fillStyle = "#1e293b";
-  ctx.font = `600 ${bodyFontSize}px "Segoe UI", Arial, sans-serif`;
+  const bodyFontSize = Math.round((img ? 25 : 30) * s);
+  ctx.font = `600 ${bodyFontSize}px Georgia, "Segoe UI", serif`;
 
+  const maxBodyBottom = cardTop + cardHeight - 175 * s;
   paragraphs.forEach((para) => {
-    const lines = wrapLines(ctx, para, maxContentW * 0.94, 3);
+    const lines = wrapLines(ctx, para, maxContentW * 0.92, 3);
     lines.forEach((line) => {
-      if (cursorY < H * 0.51) {
-        ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.95);
-        cursorY += bodyFontSize * 1.35;
+      if (cursorY < maxBodyBottom) {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(line, areaCenterX, cursorY, maxContentW * 0.94);
+        cursorY += bodyFontSize * 1.38;
       }
     });
-    cursorY += 10 * s;
+    cursorY += 12 * s;
   });
 
-  // 5. Event Date & Venue Highlight Card (if provided)
   const cleanDate = String(eventDate || "").trim();
+  const cleanTime = String(eventTime || "").trim();
   const cleanVenue = String(eventVenue || "").trim();
-  if (cleanDate || cleanVenue) {
-    const cardW = maxContentW * 0.94;
-    const cardH = cleanDate && cleanVenue ? 88 * s : 54 * s;
-    const cardY = Math.min(cursorY + 4 * s, H * 0.515);
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-    ctx.beginPath();
-    ctx.roundRect(areaCenterX - cardW / 2, cardY, cardW, cardH, 14 * s);
-    ctx.fill();
-
-    ctx.strokeStyle = "#1e3a8a";
-    ctx.lineWidth = 2 * s;
-    ctx.stroke();
-
-    ctx.fillStyle = "#0b2545";
-    ctx.font = `700 ${Math.round(20 * s)}px "Segoe UI", Arial, sans-serif`;
-    if (cleanDate && cleanVenue) {
-      ctx.fillText(
-        `Date: ${cleanDate}`,
-        areaCenterX,
-        cardY + 28 * s,
-        cardW * 0.92
-      );
-      ctx.fillText(
-        `Venue: ${cleanVenue}`,
-        areaCenterX,
-        cardY + 62 * s,
-        cardW * 0.92
-      );
-    } else {
-      ctx.fillText(
-        cleanDate ? `Date: ${cleanDate}` : `Venue: ${cleanVenue}`,
-        areaCenterX,
-        cardY + cardH / 2,
-        cardW * 0.92
-      );
-    }
-    cursorY = cardY + cardH + 14 * s;
+  const metaLines = [];
+  if (cleanDate && cleanTime) {
+    metaLines.push(`Date: ${cleanDate}   |   Time: ${cleanTime}`);
+  } else if (cleanDate) {
+    metaLines.push(`Date: ${cleanDate}`);
+  } else if (cleanTime) {
+    metaLines.push(`Time: ${cleanTime}`);
+  }
+  if (cleanVenue) {
+    metaLines.push(`Venue: ${cleanVenue}`);
   }
 
-  // 6. Bottom Tagline Strip inside Cream Zone
+  if (metaLines.length > 0) {
+    const metaW = maxContentW * 0.92;
+    const metaH = metaLines.length === 2 ? 88 * s : 52 * s;
+    const metaY = Math.min(cursorY + 6 * s, cardTop + cardHeight - metaH - 68 * s);
+
+    ctx.fillStyle = theme.eventPrimary;
+    ctx.font = `700 ${Math.round((img ? 21 : 24) * s)}px "Segoe UI", Arial, sans-serif`;
+    if (metaLines.length === 2) {
+      ctx.fillText(metaLines[0], areaCenterX, metaY + 28 * s, metaW * 0.92);
+      ctx.fillText(metaLines[1], areaCenterX, metaY + 60 * s, metaW * 0.92);
+    } else {
+      ctx.fillText(metaLines[0], areaCenterX, metaY + metaH / 2, metaW * 0.92);
+    }
+    cursorY = metaY + metaH + 12 * s;
+  }
+
   const subTag = `${String(ribbonLine1 || "").replace(
     /\{year\}/gi,
     yearStr
@@ -416,8 +607,8 @@ function renderEventPosterLayout(
 
   if (subTag) {
     const stripW = maxContentW * 0.92;
-    const stripH = 44 * s;
-    const stripY = Math.min(Math.max(cursorY + 4 * s, H * 0.585), H * 0.615);
+    const stripH = 46 * s;
+    const stripY = cardTop + cardHeight - stripH - 16 * s;
 
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
@@ -425,16 +616,13 @@ function renderEventPosterLayout(
     ctx.fill();
 
     ctx.fillStyle = "#061e42";
-    ctx.font = `italic 800 ${Math.round(20 * s)}px Georgia, serif`;
+    ctx.font = `italic 800 ${Math.round(21 * s)}px Georgia, serif`;
     ctx.fillText(subTag, areaCenterX, stripY + stripH / 2, stripW * 0.92);
   }
 
-  return canvas.toDataURL("image/jpeg", 0.9);
+  return canvas.toDataURL("image/jpeg", 0.92);
 }
 
-// =========================================================
-// MAIN EXPORTED POSTER GENERATOR (CLASSIC + EVENT TEMPLATES)
-// =========================================================
 export async function renderPersonalizedPosterBase64({
   templateType = "classic",
   occasionTitle = "Happy New Year!",
@@ -446,6 +634,7 @@ export async function renderPersonalizedPosterBase64({
   gradientThemeId = "sunset_indigo",
   message = "",
   eventDate = "",
+  eventTime = "",
   eventVenue = "",
   person = null,
 } = {}) {
@@ -453,7 +642,10 @@ export async function renderPersonalizedPosterBase64({
     templateType,
     `${occasionTitle} ${rightTitleTop} ${rightTitleBottom}`
   );
-  const { img } = await loadDefaultPublicPoster(effectiveType);
+  const [{ img }] = await Promise.all([
+    loadDefaultPublicPoster(effectiveType),
+    preloadCircularLogo(),
+  ]);
 
   if (effectiveType === "event") {
     return renderEventPosterLayout(img, {
@@ -463,8 +655,10 @@ export async function renderPersonalizedPosterBase64({
       rightBadgeValue,
       ribbonLine1,
       ribbonLine2,
+      gradientThemeId,
       message,
       eventDate,
+      eventTime,
       eventVenue,
       person,
     });
@@ -473,14 +667,22 @@ export async function renderPersonalizedPosterBase64({
   const theme = GRADIENT_THEMES[gradientThemeId] || GRADIENT_THEMES.sunset_indigo;
 
   const canvas = document.createElement("canvas");
-  const W = img.naturalWidth || 1536;
-  const H = img.naturalHeight || 1024;
+  const W = img?.naturalWidth || 1536;
+  const H = img?.naturalHeight || 1024;
   canvas.width = W;
   canvas.height = H;
 
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, W, H);
-  ctx.drawImage(img, 0, 0, W, H);
+
+  if (img) {
+    ctx.drawImage(img, 0, 0, W, H);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#061e42";
+    ctx.fillRect(0, H * 0.76, W, H * 0.24);
+  }
 
   const grad = ctx.createLinearGradient(0, 0, W, H * 0.78);
   grad.addColorStop(0, theme.topColor);
@@ -488,13 +690,17 @@ export async function renderPersonalizedPosterBase64({
   grad.addColorStop(1, theme.bottomColor);
 
   ctx.save();
-  ctx.globalCompositeOperation = "multiply";
+  ctx.globalCompositeOperation = img ? "multiply" : "source-over";
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H * 0.78);
   ctx.restore();
 
   const s = W / 1536;
   const yearStr = String(new Date().getFullYear());
+
+  if (!img) {
+    drawSakshamBhartiLogo(ctx, W * 0.1, H * 0.125, 76 * s);
+  }
 
   // 1. TOP ORGANIZATION HEADER
   const headerCenterX = W * 0.49;
@@ -552,57 +758,95 @@ export async function renderPersonalizedPosterBase64({
   ctx.stroke();
   ctx.restore();
 
-  // 2. LEFT ZONE: GREETING, ACCENT TITLE, BODY & BRUSH RIBBON
-  const leftCenterX = W * 0.215;
-  const leftMaxW = W * 0.365;
+  // 2. LEFT ZONE: TRANSPARENT BACKGROUND (NO WHITE BOX)
+  const leftCenterX = W * 0.22;
+  const leftMaxW = W * 0.39;
 
   const leadGreeting = person
     ? buildPosterSalutation(person)
     : "Wishing you and your family a very";
 
   ctx.fillStyle = theme.darkInk;
-  ctx.font = `italic 700 ${Math.round(29 * s)}px Georgia, "Times New Roman", serif`;
-  ctx.fillText(leadGreeting, leftCenterX, H * 0.285, leftMaxW);
+  ctx.font = `italic 800 ${Math.round(35 * s)}px Georgia, "Palatino Linotype", "Times New Roman", serif`;
+  ctx.fillText(leadGreeting, leftCenterX, H * 0.282, leftMaxW * 0.96);
 
   const resolvedOccasion = String(occasionTitle || "Happy New Year!").replace(
     /\{year\}/gi,
     yearStr
   );
-  ctx.fillStyle = theme.accentRed;
-  ctx.font = `italic 900 ${Math.round(58 * s)}px Georgia, "Times New Roman", serif`;
-  ctx.shadowColor = "rgba(255, 255, 255, 0.95)";
-  ctx.shadowBlur = 8 * s;
-  ctx.fillText(resolvedOccasion, leftCenterX, H * 0.352, leftMaxW);
-  ctx.shadowBlur = 0;
+  const occasionFontSize = Math.round(66 * s);
+  ctx.font = `italic 900 ${occasionFontSize}px Georgia, "Palatino Linotype", "Times New Roman", serif`;
 
-  ctx.strokeStyle = "#eab308";
-  ctx.lineWidth = 5 * s;
-  ctx.beginPath();
-  ctx.moveTo(leftCenterX - 215 * s, H * 0.405);
-  ctx.quadraticCurveTo(leftCenterX, H * 0.382, leftCenterX + 215 * s, H * 0.402);
-  ctx.stroke();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
+  ctx.fillText(resolvedOccasion, leftCenterX + 3 * s, H * 0.35 + 3 * s, leftMaxW * 0.96);
+
+  const occasionGrad = ctx.createLinearGradient(
+    leftCenterX - 200 * s,
+    H * 0.32,
+    leftCenterX + 200 * s,
+    H * 0.38
+  );
+  occasionGrad.addColorStop(0, theme.accentRed);
+  occasionGrad.addColorStop(0.5, "#dc2626");
+  occasionGrad.addColorStop(1, theme.darkInk);
+
+  ctx.fillStyle = occasionGrad;
+  ctx.fillText(resolvedOccasion, leftCenterX, H * 0.35, leftMaxW * 0.96);
+
+  drawOrnamentalDivider(
+    ctx,
+    leftCenterX,
+    H * 0.402,
+    210 * s,
+    "#eab308",
+    theme.darkInk,
+    s
+  );
 
   const paragraphs = formatBodyParagraphs(message, person, 2);
-  let bodyY = H * 0.48;
-  const bodyFontSize = Math.round(24 * s);
+  let bodyY = H * 0.452;
+  const bodyFontSize = Math.round(28 * s);
   ctx.fillStyle = theme.bodyInk;
-  ctx.font = `600 ${bodyFontSize}px "Segoe UI", Arial, sans-serif`;
+  ctx.font = `600 ${bodyFontSize}px Georgia, "Segoe UI", serif`;
 
   paragraphs.forEach((para) => {
-    const lines = wrapLines(ctx, para, leftMaxW, 3);
+    const lines = wrapLines(ctx, para, leftMaxW * 0.94, 3);
     lines.forEach((line) => {
-      ctx.fillText(line, leftCenterX, bodyY);
+      ctx.fillText(line, leftCenterX, bodyY, leftMaxW * 0.95);
       bodyY += bodyFontSize * 1.32;
     });
-    bodyY += bodyFontSize * 0.55;
+    bodyY += bodyFontSize * 0.38;
   });
 
-  ctx.save();
-  ctx.translate(W * 0.19, H * 0.705);
-  ctx.rotate((-3 * Math.PI) / 180);
+  const cleanDate = String(eventDate || "").trim();
+  const cleanTime = String(eventTime || "").trim();
+  const cleanVenue = String(eventVenue || "").trim();
+  const classicMeta = [
+    cleanDate ? `Date: ${cleanDate}` : "",
+    cleanTime ? `Time: ${cleanTime}` : "",
+    cleanVenue ? `Venue: ${cleanVenue}` : "",
+  ]
+    .filter(Boolean)
+    .join(" • ");
 
-  const brushW = W * 0.31;
-  const brushH = H * 0.095;
+  if (classicMeta) {
+    ctx.fillStyle = theme.darkInk;
+    ctx.font = `800 ${Math.round(21 * s)}px "Segoe UI", Arial, sans-serif`;
+    ctx.fillText(
+      classicMeta,
+      leftCenterX,
+      Math.min(bodyY + 4 * s, H * 0.635),
+      leftMaxW * 0.94
+    );
+  }
+
+  // Signature Brush Ribbon
+  ctx.save();
+  ctx.translate(W * 0.205, H * 0.708);
+  ctx.rotate((-2.5 * Math.PI) / 180);
+
+  const brushW = W * 0.33;
+  const brushH = H * 0.098;
   const brushGrad = ctx.createLinearGradient(-brushW / 2, 0, brushW / 2, 0);
   brushGrad.addColorStop(0, theme.brushStart);
   brushGrad.addColorStop(0.15, theme.brushMid);
@@ -615,19 +859,19 @@ export async function renderPersonalizedPosterBase64({
   ctx.fill();
 
   ctx.fillStyle = theme.darkInk;
-  ctx.font = `italic 600 ${Math.round(22 * s)}px Georgia, serif`;
-  ctx.fillText("With Best Wishes,", 0, -16 * s);
+  ctx.font = `italic 700 ${Math.round(24 * s)}px Georgia, serif`;
+  ctx.fillText("With Warm Wishes,", 0, -17 * s);
 
-  ctx.font = `italic 800 ${Math.round(29 * s)}px Georgia, serif`;
-  ctx.fillText("Team Saksham Bharti", 0, 18 * s);
+  ctx.font = `italic 900 ${Math.round(32 * s)}px Georgia, serif`;
+  ctx.fillText("Team Saksham Bharti", 0, 19 * s);
   ctx.restore();
 
-  // 3. RIGHT ZONE: OCCASION STACK, 3D GOLD HIGHLIGHT & RIBBON
+  // 3. RIGHT ZONE
   const rightCenterX = W * 0.83;
   const rightMaxW = W * 0.255;
 
   ctx.fillStyle = theme.darkInk;
-  ctx.font = `italic 800 ${Math.round(50 * s)}px Georgia, "Times New Roman", serif`;
+  ctx.font = `italic 800 ${Math.round(52 * s)}px Georgia, "Times New Roman", serif`;
   ctx.fillText(
     String(rightTitleTop || "Happy").replace(/\{year\}/gi, yearStr),
     rightCenterX,
@@ -645,7 +889,7 @@ export async function renderPersonalizedPosterBase64({
     /\{year\}/gi,
     yearStr
   );
-  const goldFontSize = Math.round(98 * s);
+  const goldFontSize = Math.round(102 * s);
   ctx.font = `900 ${goldFontSize}px "Segoe UI", Arial, sans-serif`;
 
   ctx.fillStyle = "#92400e";
@@ -668,8 +912,8 @@ export async function renderPersonalizedPosterBase64({
   ctx.translate(rightCenterX, H * 0.625);
   ctx.rotate((-4 * Math.PI) / 180);
 
-  const ribW = W * 0.255;
-  const ribH = H * 0.088;
+  const ribW = W * 0.26;
+  const ribH = H * 0.092;
   ctx.fillStyle = theme.ribbonBg;
   ctx.beginPath();
   ctx.roundRect(-ribW / 2, -ribH / 2, ribW, ribH, 12 * s);
@@ -680,18 +924,18 @@ export async function renderPersonalizedPosterBase64({
   ctx.stroke();
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = `italic 700 ${Math.round(21 * s)}px Georgia, serif`;
+  ctx.font = `italic 700 ${Math.round(23 * s)}px Georgia, serif`;
   ctx.fillText(
     String(ribbonLine1 || "New Year... New Goals...").replace(/\{year\}/gi, yearStr),
     0,
-    -14 * s,
-    ribW * 0.9
+    -15 * s,
+    ribW * 0.92
   );
   ctx.fillText(
     String(ribbonLine2 || "A Stronger Tomorrow").replace(/\{year\}/gi, yearStr),
     0,
-    15 * s,
-    ribW * 0.9
+    16 * s,
+    ribW * 0.92
   );
   ctx.restore();
 
@@ -715,6 +959,19 @@ export async function renderPersonalizedPosterBase64({
     const boxMaxW = (W * slot.maxWPct) / 100;
     const pinSize = Math.round(22 * s);
 
+    if (!img) {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(
+        boxX - boxMaxW * 0.62,
+        boxY - 26 * s,
+        boxMaxW * 1.24,
+        52 * s,
+        10 * s
+      );
+      ctx.fill();
+    }
+
     ctx.fillStyle = "#061e42";
     ctx.font = `800 ${pinSize}px "Segoe UI", Arial, sans-serif`;
     ctx.fillText(slot.line1, boxX, boxY - pinSize * 0.58, boxMaxW);
@@ -734,8 +991,9 @@ export async function renderPersonalizedPosterBase64({
   ctx.beginPath();
   ctx.moveTo(W * 0.06, H * 0.955);
   ctx.lineTo(W * 0.24, H * 0.955);
+  ctx.moveTo(W * 0.76, H * 0.955);
   ctx.lineTo(W * 0.94, H * 0.955);
   ctx.stroke();
 
-  return canvas.toDataURL("image/jpeg", 0.88);
+  return canvas.toDataURL("image/jpeg", 0.9);
 }
