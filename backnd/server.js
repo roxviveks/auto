@@ -31,7 +31,6 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow same-origin requests, Postman/curl, or whitelisted dev origins
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
@@ -873,7 +872,6 @@ function buildAutoWishPosterDataUrl({
   return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 }
 
-// Reused Puppeteer browser instance for fast SVG -> PNG rendering
 let posterBrowser = null;
 async function getPosterBrowser() {
   if (posterBrowser && posterBrowser.isConnected()) return posterBrowser;
@@ -1645,12 +1643,14 @@ app.get("/api/status", (req, res) => {
     whatsappReady: isWaConnected,
     waReady: isWaConnected,
     whatsappStatus: isWaConnected ? "Connected" : "Disconnected",
+    qr: isWaConnected ? "" : latestQrDataUrl,
     qrCode: isWaConnected ? "" : latestQrDataUrl,
     qrImage: isWaConnected ? "" : latestQrDataUrl,
     waStatusMessage: isWaConnected ? "Connected" : "Disconnected",
     emailConfigured: isEmailConnected,
     emailConnected: isEmailConnected,
     emailStatus: isEmailConnected ? "Connected" : "Disconnected",
+    email: { configured: isEmailConnected, user: gmailUser },
     gmailUser,
     connectedGmail: gmailUser,
     autoReply: cfg.autoReply !== false,
@@ -1860,16 +1860,22 @@ app.delete("/api/email/disconnect", handleEmailDisconnect);
 app.delete("/api/gmail", handleEmailDisconnect);
 app.delete("/api/email", handleEmailDisconnect);
 
-app.post("/api/bot/toggle", (req, res) => {
+app.post(["/api/bot/toggle", "/api/settings/auto-reply"], (req, res) => {
   const cfg = getStore(FILES.config, {});
-  const autoReply = Boolean(req.body.autoReply);
+  const autoReply =
+    typeof req.body.enabled === "boolean"
+      ? req.body.enabled
+      : Boolean(req.body.autoReply);
   setStore(FILES.config, { ...cfg, autoReply });
   res.json({ ok: true, autoReply });
 });
 
-app.post("/api/auto-wishes/toggle", (req, res) => {
+app.post(["/api/auto-wishes/toggle", "/api/settings/auto-wishes"], (req, res) => {
   const cfg = getStore(FILES.config, {});
-  const autoPosterWishes = Boolean(req.body.autoPosterWishes);
+  const autoPosterWishes =
+    typeof req.body.enabled === "boolean"
+      ? req.body.enabled
+      : Boolean(req.body.autoPosterWishes);
   const googleCalendarSync =
     typeof req.body.googleCalendarSync === "boolean"
       ? req.body.googleCalendarSync
@@ -2029,8 +2035,24 @@ app.delete("/api/contacts/:id", (req, res) => {
 // 11. NON-BLOCKING BACKGROUND DISPATCH, SCHEDULE & LOGS
 // ==========================================
 app.post(["/api/send", "/api/send-now"], (req, res) => {
-  const { recipients = [], messageTemplate, payload = {}, posterImage } = req.body;
+  const {
+    recipients = [],
+    messageTemplate,
+    message,
+    roleMessages,
+    subject,
+    channels,
+    campaignName,
+    payload = {},
+    posterImage,
+  } = req.body;
+
   const activeYear = new Date().getFullYear();
+  const resolvedRoleMessages = roleMessages || payload.roleMessages || {};
+  const resolvedSubject = subject || payload.subject || "Greetings from Saksham Bharti";
+  const resolvedChannels = channels || payload.channels || { whatsapp: true, email: true };
+  const resolvedCampaign = campaignName || payload.campaignName || "Manual Broadcast";
+  const resolvedTemplate = messageTemplate || message || "";
   const resolvedPoster =
     posterImage ||
     req.body.poster ||
@@ -2045,16 +2067,16 @@ app.post(["/api/send", "/api/send-now"], (req, res) => {
   (async () => {
     for (const person of recipients) {
       const roleKey = normalizeRoleKey(person.role);
-      const tpl = payload.roleMessages?.[roleKey] || messageTemplate;
+      const tpl = resolvedRoleMessages?.[roleKey] || resolvedTemplate;
       const msg = formatMessageForPerson(tpl, person, activeYear);
 
       await dispatchToPerson({
         person,
-        subject: payload.subject || "Greetings from Saksham Bharti",
+        subject: resolvedSubject,
         messageText: msg,
         posterBase64: person.posterImage || person.poster || resolvedPoster,
-        channels: payload.channels || { whatsapp: true, email: true },
-        campaign: payload.campaignName || "Manual Broadcast",
+        channels: resolvedChannels,
+        campaign: resolvedCampaign,
       });
 
       if (recipients.length > 1) {
@@ -2075,14 +2097,20 @@ app.get("/api/schedules", (req, res) => {
   res.json(lightweight);
 });
 
-app.post("/api/schedule", (req, res) => {
+app.post(["/api/schedule", "/api/schedules"], (req, res) => {
   const {
     recipients = [],
     messageTemplate,
+    message,
+    roleMessages,
+    subject,
+    channels,
+    campaignName,
     sendAt,
     payload = {},
     posterImage,
   } = req.body;
+
   const list = [...(getStore(FILES.scheduledJobs, []) || [])];
   const resolvedPoster =
     posterImage ||
@@ -2101,12 +2129,12 @@ app.post("/api/schedule", (req, res) => {
     status: "pending",
     sendAt,
     recipients: compactRecipients,
-    messageTemplate,
-    roleMessages: payload.roleMessages || {},
-    subject: payload.subject || "Greetings from Saksham Bharti",
-    campaignName: payload.campaignName || "Scheduled Campaign",
+    messageTemplate: messageTemplate || message || "",
+    roleMessages: roleMessages || payload.roleMessages || {},
+    subject: subject || payload.subject || "Greetings from Saksham Bharti",
+    campaignName: campaignName || payload.campaignName || "Scheduled Campaign",
     posterImage: resolvedPoster,
-    channels: payload.channels || { whatsapp: true, email: true },
+    channels: channels || payload.channels || { whatsapp: true, email: true },
   };
   list.unshift(newJob);
   setStore(FILES.scheduledJobs, list);

@@ -15,12 +15,8 @@ export function formatSalutation(member) {
   const isFemale = String(member?.gender || "Male").toLowerCase() === "female";
   const honorific = isFemale ? "Mam" : "Sir";
 
-  if (member?.role === "Students") {
-    return `Dear ${name}`;
-  }
-  if (member?.role === "Leader") {
-    return `Most Respected ${name} ${honorific}`;
-  }
+  if (member?.role === "Students") return `Dear ${name}`;
+  if (member?.role === "Leader") return `Most Respected ${name} ${honorific}`;
   return `Respected ${name} ${honorific}`;
 }
 
@@ -136,80 +132,75 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
       try {
         const data = new Uint8Array(event.target.result);
         const workbook = XLSX.read(data, { type: "array" });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
+        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
 
         const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
         const imported = [];
 
         jsonRows.forEach((row) => {
-          const rawName = extractField(row, [
-            "name",
-            "fullname",
-            "studentname",
-            "membername",
-            "candidatename",
-          ]);
-          const rawPhone = extractField(row, [
-            "phone",
-            "phonenumber",
-            "mobile",
-            "mobileno",
-            "mobilenumber",
-            "contact",
-            "contactno",
-            "whatsapp",
-            "whatsappnumber",
-          ]);
-
-          const cleanName = String(rawName || "").trim();
-          const cleanPhone = String(rawPhone || "").replace(/\D/g, "").slice(-10);
+          const cleanName = String(
+            extractField(row, [
+              "name",
+              "fullname",
+              "studentname",
+              "membername",
+              "candidatename",
+            ]) || ""
+          ).trim();
+          const cleanPhone = String(
+            extractField(row, [
+              "phone",
+              "phonenumber",
+              "mobile",
+              "mobileno",
+              "mobilenumber",
+              "contact",
+              "contactno",
+              "whatsapp",
+              "whatsappnumber",
+            ]) || ""
+          )
+            .replace(/\D/g, "")
+            .slice(-10);
 
           if (!cleanName || cleanPhone.length !== 10) return;
 
-          const rawEmail = extractField(row, [
-            "email",
-            "emailid",
-            "emailaddress",
-            "mail",
-          ]);
-          const rawGender = extractField(row, ["gender", "sex"]);
-          const rawRole = extractField(row, [
-            "role",
-            "category",
-            "designation",
-            "type",
-          ]);
-          const rawCenter = extractField(row, [
-            "center",
-            "centre",
-            "branch",
-            "location",
-          ]);
-          const rawDept = extractField(row, [
-            "course",
-            "department",
-            "courseordepartment",
-            "courseordept",
-            "dept",
-            "trade",
-          ]);
-          const rawDob = extractField(row, [
-            "dob",
-            "dateofbirth",
-            "birthdate",
-            "birthday",
-          ]);
-
           imported.push({
             name: cleanName,
-            gender: normalizeGender(rawGender),
+            gender: normalizeGender(extractField(row, ["gender", "sex"])),
             phone: cleanPhone,
-            email: String(rawEmail || "").trim(),
-            role: normalizeRole(rawRole),
-            center: normalizeCenter(rawCenter),
-            courseOrDept: String(rawDept || "").trim(),
-            dob: normalizeExcelDob(rawDob),
+            email: String(
+              extractField(row, [
+                "email",
+                "emailid",
+                "emailaddress",
+                "mail",
+              ]) || ""
+            ).trim(),
+            role: normalizeRole(
+              extractField(row, ["role", "category", "designation", "type"])
+            ),
+            center: normalizeCenter(
+              extractField(row, ["center", "centre", "branch", "location"])
+            ),
+            courseOrDept: String(
+              extractField(row, [
+                "course",
+                "department",
+                "courseordepartment",
+                "courseordept",
+                "dept",
+                "trade",
+              ]) || ""
+            ).trim(),
+            dob: normalizeExcelDob(
+              extractField(row, [
+                "dob",
+                "dateofbirth",
+                "birthdate",
+                "birthday",
+              ])
+            ),
           });
         });
 
@@ -238,16 +229,16 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
         }
 
         if (imported.length > 0) {
-          setImportStatus(`✅ Imported ${imported.length} members`);
+          setImportStatus(`Imported ${imported.length} members`);
           onBulkImport(imported);
           setTimeout(() => setImportStatus(""), 4000);
         } else {
-          setImportStatus("⚠️ No valid 10-digit contacts found in Excel/CSV");
+          setImportStatus("No valid 10-digit contacts found in Excel/CSV");
           setTimeout(() => setImportStatus(""), 5000);
         }
       } catch (err) {
         console.error("Excel import error:", err);
-        setImportStatus("❌ Invalid Excel/CSV file");
+        setImportStatus("Invalid Excel/CSV file");
         setTimeout(() => setImportStatus(""), 5000);
       }
     };
@@ -268,19 +259,19 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
     fontWeight: 700,
     textTransform: "uppercase",
     letterSpacing: "0.03em",
-    color: "#174b2e",
+    color: "#0b1f44",
     marginBottom: "0.28rem",
   };
 
   return (
     <div
       className="card"
-      style={{ padding: 0, overflow: "hidden", borderColor: "#bfe0cb" }}
+      style={{ padding: 0, overflow: "hidden", borderColor: "#cbd5e1" }}
     >
-      {/* Forest Green Header */}
+      {/* Corporate Navy Blue Header */}
       <div
         style={{
-          background: "#174b2e",
+          background: "#0b1f44",
           padding: "0.9rem 1.2rem",
           display: "flex",
           justifyContent: "space-between",
@@ -302,8 +293,8 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
         <label
           title="Upload Excel (.xlsx, .xls) or CSV (.csv) with Name & Phone columns"
           style={{
-            background: "#eaf5ee",
-            color: "#113822",
+            background: "#eff6ff",
+            color: "#0b1f44",
             padding: "0.34rem 0.78rem",
             borderRadius: "999px",
             fontSize: "0.74rem",
@@ -324,12 +315,12 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
       {importStatus && (
         <div
           style={{
-            background: "#eaf5ee",
-            color: "#174b2e",
+            background: "#eff6ff",
+            color: "#1d4ed8",
             padding: "0.48rem 1.2rem",
             fontSize: "0.78rem",
             fontWeight: 700,
-            borderBottom: "1px solid #bfe0cb",
+            borderBottom: "1px solid #bfdbfe",
           }}
         >
           {importStatus}
@@ -383,10 +374,10 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
                       padding: "0.52rem 0.4rem",
                       borderRadius: "10px",
                       border: isSelected
-                        ? "1.5px solid #1e7e48"
-                        : "1px solid #c7d9ce",
-                      background: isSelected ? "#1e7e48" : "#f9fbf9",
-                      color: isSelected ? "#ffffff" : "#174b2e",
+                        ? "1.5px solid #1d4ed8"
+                        : "1px solid #cbd5e1",
+                      background: isSelected ? "#1d4ed8" : "#f8fafc",
+                      color: isSelected ? "#ffffff" : "#0b1f44",
                       fontSize: "0.8rem",
                       fontWeight: 700,
                       cursor: "pointer",
@@ -407,20 +398,20 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
               style={{
                 display: "flex",
                 alignItems: "center",
-                border: "1px solid #c7d9ce",
+                border: "1px solid #cbd5e1",
                 borderRadius: "12px",
                 overflow: "hidden",
-                background: "#f9fbf9",
+                background: "#f8fafc",
               }}
             >
               <span
                 style={{
-                  background: "#eaf5ee",
-                  color: "#174b2e",
+                  background: "#eff6ff",
+                  color: "#0b1f44",
                   padding: "0.58rem 0.6rem",
                   fontSize: "0.82rem",
                   fontWeight: 700,
-                  borderRight: "1px solid #c7d9ce",
+                  borderRight: "1px solid #cbd5e1",
                 }}
               >
                 +91
@@ -500,22 +491,22 @@ export default function ContactForm({ onAddContact, onBulkImport }) {
 
         <div
           style={{
-            background: "#fcf9f2",
-            border: "1px solid #e6dcc8",
+            background: "#eff6ff",
+            border: "1px solid #bfdbfe",
             borderRadius: "10px",
             padding: "0.52rem 0.78rem",
             fontSize: "0.78rem",
-            color: "#526b5c",
+            color: "#334155",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
           }}
         >
           <span>Greeting Preview:</span>
-          <strong style={{ color: "#174b2e" }}>{samplePreview}</strong>
+          <strong style={{ color: "#0b1f44" }}>{samplePreview}</strong>
         </div>
 
-        <button type="submit" className="btn-green full-width">
+        <button type="submit" className="btn-blue full-width">
           SAVE CONTACT
         </button>
       </form>

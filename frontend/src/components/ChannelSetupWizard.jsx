@@ -9,10 +9,13 @@ export default function ChannelSetupWizard({
   initialPage,
   waReady,
   qrImage,
+  qrCode,
   emailConnected,
   connectedGmail,
   emailStatus,
   onEmailConnected,
+  onDisconnectWhatsApp,
+  onDisconnectEmail,
   onCompleteSetup,
 }) {
   const activeUser = currentUser || user;
@@ -30,8 +33,13 @@ export default function ChannelSetupWizard({
   const [senderName, setSenderName] = useState("Saksham Bharti");
 
   const [loadingEmail, setLoadingEmail] = useState(false);
+  const [disconnectingWa, setDisconnectingWa] = useState(false);
+  const [disconnectingEmail, setDisconnectingEmail] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [waRefreshTick, setWaRefreshTick] = useState(0);
+  const [localQr, setLocalQr] = useState("");
+
+  const displayQr = qrImage || qrCode || localQr || "";
 
   useEffect(() => {
     if (initialPage) {
@@ -88,8 +96,10 @@ export default function ChannelSetupWizard({
       if (res.ok) {
         const data = await res.json();
         if (data.waReady || data.whatsappReady) {
+          setLocalQr("");
           setFeedback({ type: "success", text: "WhatsApp is already connected!" });
         } else if (data.qr || data.qrCode || data.qrImage) {
+          setLocalQr(data.qrImage || data.qrCode || data.qr || "");
           setFeedback({ type: "", text: "" });
         } else {
           setFeedback({
@@ -103,6 +113,42 @@ export default function ChannelSetupWizard({
         type: "error",
         text: `Backend error: ${err.message}. Check that port 5000 is running.`,
       });
+    }
+  };
+
+  const handleDisconnectWa = async () => {
+    setDisconnectingWa(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      if (onDisconnectWhatsApp) {
+        await onDisconnectWhatsApp();
+      } else {
+        await fetch(`${API_URL}/whatsapp/logout`, { method: "POST" });
+      }
+      setLocalQr("");
+      setFeedback({ type: "info", text: "WhatsApp disconnected. Scan QR to reconnect." });
+    } catch {
+      setFeedback({ type: "error", text: "Failed to disconnect WhatsApp." });
+    } finally {
+      setDisconnectingWa(false);
+    }
+  };
+
+  const handleDisconnectEmail = async () => {
+    setDisconnectingEmail(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      if (onDisconnectEmail) {
+        await onDisconnectEmail();
+      } else {
+        await fetch(`${API_URL}/email/disconnect`, { method: "POST" });
+      }
+      setGmailUser("");
+      setFeedback({ type: "info", text: "Email disconnected successfully." });
+    } catch {
+      setFeedback({ type: "error", text: "Failed to disconnect Email." });
+    } finally {
+      setDisconnectingEmail(false);
     }
   };
 
@@ -211,6 +257,17 @@ export default function ChannelSetupWizard({
     fontSize: "0.84rem",
     cursor: "pointer",
     transition: "all 0.2s ease",
+  };
+
+  const dangerBtn = {
+    background: "#fee2e2",
+    color: "#991b1b",
+    border: "1.5px solid #fca5a5",
+    borderRadius: "999px",
+    padding: "0.45rem 0.95rem",
+    fontWeight: 700,
+    fontSize: "0.78rem",
+    cursor: "pointer",
   };
 
   const inputStyle = {
@@ -423,7 +480,7 @@ export default function ChannelSetupWizard({
                   </strong>
                   <p
                     style={{
-                      margin: "0.3rem 0 0",
+                      margin: "0.3rem 0 0.9rem",
                       fontSize: "0.82rem",
                       color: "#0F2B6B",
                     }}
@@ -431,6 +488,14 @@ export default function ChannelSetupWizard({
                     You can now proceed to Step 2 (Email Setup) or return to the
                     dashboard.
                   </p>
+                  <button
+                    type="button"
+                    disabled={disconnectingWa}
+                    onClick={handleDisconnectWa}
+                    style={dangerBtn}
+                  >
+                    {disconnectingWa ? "Disconnecting..." : "Disconnect WhatsApp"}
+                  </button>
                 </div>
               ) : (
                 <div
@@ -442,11 +507,11 @@ export default function ChannelSetupWizard({
                     marginBottom: "1.1rem",
                   }}
                 >
-                  {qrImage ? (
+                  {displayQr ? (
                     <>
                       <img
                         key={waRefreshTick}
-                        src={qrImage}
+                        src={displayQr}
                         alt="WhatsApp Link QR Code"
                         style={{
                           width: "210px",
@@ -557,10 +622,19 @@ export default function ChannelSetupWizard({
                     fontSize: "0.83rem",
                     color: "#1D4ED8",
                     fontWeight: 700,
+                    gap: "0.5rem",
+                    flexWrap: "wrap",
                   }}
                 >
                   <span>✅ Connected: {activeGmailUser}</span>
-                  <span>Ready to send</span>
+                  <button
+                    type="button"
+                    disabled={disconnectingEmail}
+                    onClick={handleDisconnectEmail}
+                    style={dangerBtn}
+                  >
+                    {disconnectingEmail ? "Disconnecting..." : "Disconnect Email"}
+                  </button>
                 </div>
               )}
 

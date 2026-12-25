@@ -1,28 +1,23 @@
 import { useState } from "react";
 
-const ROLE_FILTERS = [
-  "All",
-  "Student",
-  "Teacher",
-  "Chairman / Leadership",
-  "Volunteer",
-];
+const ROLE_FILTERS = ["All", "Students", "Teacher", "Staff", "Leader"];
 
 const normalizeRole = (rawRole) => {
-  const r = (rawRole || "").toLowerCase();
-  if (r === "trainee" || r === "student") return "Student";
-  if (r.includes("teacher") || r.includes("faculty")) return "Teacher";
+  const r = String(rawRole || "").toLowerCase();
+  if (r.includes("student") || r.includes("trainee")) return "Students";
+  if (r.includes("teacher") || r.includes("faculty") || r.includes("trainer"))
+    return "Teacher";
   if (
     r.includes("chairman") ||
     r.includes("leadership") ||
+    r.includes("leader") ||
     r.includes("ceo") ||
-    r.includes("coordinator") ||
     r.includes("director") ||
     r.includes("head")
   ) {
-    return "Chairman / Leadership";
+    return "Leader";
   }
-  return rawRole || "Student";
+  return "Staff";
 };
 
 export default function ContactDirectory({
@@ -69,7 +64,9 @@ export default function ContactDirectory({
     <section className="card">
       <div className="directory-header">
         <div>
-          <h2>Contact Management ({filteredContacts.length})</h2>
+          <h2 style={{ color: "#0b1f44" }}>
+            Contact Management ({filteredContacts.length})
+          </h2>
           <p className="sub-caption">
             Search, segment, and manage Saksham Bharti contacts
           </p>
@@ -119,7 +116,7 @@ export default function ContactDirectory({
         <div className="contact-list">
           {filteredContacts.map((c) => {
             const displayRole = normalizeRole(c.role);
-            const isLeadership = displayRole === "Chairman / Leadership";
+            const isLeadership = displayRole === "Leader";
             const cleanDigits = String(c.phone || "").replace(/\D/g, "").slice(-10);
             return (
               <div
@@ -140,7 +137,7 @@ export default function ContactDirectory({
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        border: "1px solid #c7d9ce",
+                        border: "1px solid #cbd5e1",
                         borderRadius: "12px",
                         overflow: "hidden",
                         background: "#ffffff",
@@ -149,8 +146,8 @@ export default function ContactDirectory({
                       <span
                         style={{
                           padding: "0.45rem 0.55rem",
-                          background: "#eaf5ee",
-                          color: "#174b2e",
+                          background: "#eff6ff",
+                          color: "#0b1f44",
                           fontWeight: 700,
                           fontSize: "0.82rem",
                         }}
@@ -184,17 +181,15 @@ export default function ContactDirectory({
                         setEditData({ ...editData, role: e.target.value })
                       }
                     >
-                      <option value="Student">Student</option>
+                      <option value="Students">Students</option>
                       <option value="Teacher">Teacher</option>
-                      <option value="Chairman / Leadership">
-                        Chairman / Leadership
-                      </option>
-                      <option value="Volunteer">Volunteer</option>
+                      <option value="Staff">Staff</option>
+                      <option value="Leader">Leader</option>
                     </select>
                     <div className="actions">
                       <button
                         type="button"
-                        className="btn-green"
+                        className="btn-blue"
                         onClick={saveEdit}
                       >
                         Save
@@ -242,7 +237,7 @@ export default function ContactDirectory({
                       </button>
                       <button
                         type="button"
-                        className="btn-green"
+                        className="btn-blue"
                         onClick={() => onMessageSingle(c)}
                       >
                         Message

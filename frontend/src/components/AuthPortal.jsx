@@ -1,7 +1,7 @@
 import { useState } from "react";
 import SakshamLogo from "./SakshamLogo";
 
-const API_URL = "http://localhost:5000/api";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const CENTER_LIST = [
   "Vikas Nagar (VNC)",
@@ -82,7 +82,7 @@ export default function AuthPortal({ onLoginSuccess, onLogin }) {
     } catch {
       setStatusMsg({
         type: "error",
-        text: "Backend server se connection nahi ho paya (Port 5000 check karein).",
+        text: "Unable to connect to the backend server (please check port 5000).",
       });
     } finally {
       setLoading(false);
@@ -130,7 +130,7 @@ export default function AuthPortal({ onLoginSuccess, onLogin }) {
     } catch {
       setStatusMsg({
         type: "error",
-        text: "Backend server se connection nahi ho paya.",
+        text: "Unable to connect to the backend server.",
       });
     } finally {
       setLoading(false);

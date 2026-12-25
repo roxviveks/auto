@@ -1,18 +1,22 @@
 const PUBLIC_POSTER_CANDIDATES = [
+  "/occasion.jpeg",
+  "/occasion.jpg",
+  "/poster-template.jpeg",
   "/poster-template.png",
   "/poster.png",
   "/poster-template.jpg",
-  "/poster-template.jpeg",
   "/poster.jpg",
   "/posters/poster-template.png",
   "/posters/poster.png",
 ];
 
 const PUBLIC_EVENT_POSTER_CANDIDATES = [
+  "/event.jpeg",
+  "/event.jpg",
+  "/event-template.jpeg",
   "/event-template.png",
   "/event-poster.png",
   "/event-template.jpg",
-  "/event-template.jpeg",
   "/event-poster.jpg",
   "/posters/event-template.png",
   "/posters/event-poster.png",
@@ -162,7 +166,7 @@ async function preloadCircularLogo() {
 
 function resolveTemplateCategory(templateType = "classic", metaText = "") {
   if (templateType === "event") return "event";
-  if (templateType === "classic") return "classic";
+  if (templateType === "classic" || templateType === "occasion") return "classic";
   if (/aajeevika|ajivika|mahotsav|job\s*fair|rozgar|event|occasion/i.test(metaText)) {
     return "event";
   }

@@ -2,10 +2,12 @@ node_modules/
 dist/
 .env
 .env.local
+!.env.example
 .wwebjs_auth/
 .wwebjs_cache/
 config.json
 users.json
+contacts.json
 logs.json
 scheduled-jobs.json
 schedules.json

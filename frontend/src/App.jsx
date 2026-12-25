@@ -14,23 +14,40 @@ import "./App.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
+const NAV_ITEMS = [
+  { id: "dashboard", label: "Dashboard Overview" },
+  { id: "contacts", label: "Contacts & Add Member" },
+  { id: "posters", label: "Poster Studio" },
+  { id: "automation", label: "Automation & Queue" },
+  { id: "reports", label: "Delivery Reports" },
+];
+
+const INITIAL_MODAL_STATE = {
+  isOpen: false,
+  recipients: [],
+  groupLabel: "",
+  campaign: "",
+  posterUrl: "",
+};
+
+const readStoredUser = () => {
+  try {
+    const saved = localStorage.getItem("sb_admin_user");
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+};
+
 export default function App() {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem("sb_admin_user");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [setupDone, setSetupDone] = useState(() => {
-    return localStorage.getItem("sb_setup_done") === "true";
-  });
-
-  // Tabs: "dashboard" | "contacts" | "posters" | "automation" | "reports"
+  // Auth & Setup State
+  const [user, setUser] = useState(readStoredUser);
+  const [setupDone, setSetupDone] = useState(
+    () => localStorage.getItem("sb_setup_done") === "true"
+  );
   const [activeTab, setActiveTab] = useState("dashboard");
 
+  // Portal Data & Gateway State
   const [contacts, setContacts] = useState([]);
   const [logs, setLogs] = useState([]);
   const [schedules, setSchedules] = useState([]);
@@ -41,12 +58,25 @@ export default function App() {
   const [emailStatus, setEmailStatus] = useState({ configured: false, user: "" });
   const [serverError, setServerError] = useState("");
 
-  // Message Modal State
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalRecipients, setModalRecipients] = useState([]);
-  const [modalGroupLabel, setModalGroupLabel] = useState("");
-  const [modalCampaign, setModalCampaign] = useState("");
+  // Message Composer Modal State
+  const [modal, setModal] = useState(INITIAL_MODAL_STATE);
 
+  // Centralized API helper
+  const apiRequest = useCallback(async (endpoint, options = {}, errorMessage = "") => {
+    try {
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res;
+    } catch {
+      if (errorMessage) setServerError(errorMessage);
+      return null;
+    }
+  }, []);
+
+  // Fetch all dashboard data
   const fetchAllData = useCallback(async () => {
     try {
       const [statusRes, contactsRes, logsRes, schedRes] = await Promise.all([
@@ -57,29 +87,30 @@ export default function App() {
       ]);
 
       if (statusRes.ok) {
-        const s = await statusRes.json();
-        setWaReady(Boolean(s.waReady));
-        setQrImage(s.qr || "");
-        if (typeof s.autoReply === "boolean") setAutoReply(s.autoReply);
-        if (typeof s.autoPosterWishes === "boolean")
-          setAutoPosterWishes(s.autoPosterWishes);
-        if (s.email) setEmailStatus(s.email);
+        const status = await statusRes.json();
+        setWaReady(Boolean(status.waReady));
+        setQrImage(status.qr || "");
+        if (typeof status.autoReply === "boolean") setAutoReply(status.autoReply);
+        if (typeof status.autoPosterWishes === "boolean") {
+          setAutoPosterWishes(status.autoPosterWishes);
+        }
+        if (status.email) setEmailStatus(status.email);
         setServerError("");
       }
 
       if (contactsRes.ok) {
-        const cData = await contactsRes.json();
-        setContacts(Array.isArray(cData) ? cData : []);
+        const data = await contactsRes.json();
+        setContacts(Array.isArray(data) ? data : []);
       }
 
       if (logsRes.ok) {
-        const lData = await logsRes.json();
-        setLogs(Array.isArray(lData) ? lData : []);
+        const data = await logsRes.json();
+        setLogs(Array.isArray(data) ? data : []);
       }
 
       if (schedRes.ok) {
-        const scData = await schedRes.json();
-        setSchedules(Array.isArray(scData) ? scData : []);
+        const data = await schedRes.json();
+        setSchedules(Array.isArray(data) ? data : []);
       }
     } catch {
       setServerError(
@@ -95,6 +126,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, [user, fetchAllData]);
 
+  // Auth & Setup Handlers
   const handleLoginSuccess = (loggedInUser) => {
     setUser(loggedInUser);
     localStorage.setItem("sb_admin_user", JSON.stringify(loggedInUser));
@@ -110,129 +142,94 @@ export default function App() {
     localStorage.setItem("sb_setup_done", "true");
   };
 
+  // Contact Handlers
   const handleAddContact = async (newMember) => {
-    try {
-      const res = await fetch(`${API_URL}/contacts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newMember),
-      });
-      if (res.ok) fetchAllData();
-    } catch {
-      setServerError("Failed to save contact. Backend server is unreachable.");
-    }
+    const res = await apiRequest(
+      "/contacts",
+      { method: "POST", body: JSON.stringify(newMember) },
+      "Failed to save contact. Backend server is unreachable."
+    );
+    if (res) fetchAllData();
   };
 
   const handleBulkImport = async (importedList) => {
-    try {
-      const res = await fetch(`${API_URL}/contacts/bulk`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contacts: importedList }),
-      });
-      if (res.ok) fetchAllData();
-    } catch {
-      setServerError("Bulk import failed. Backend server is unreachable.");
-    }
+    const res = await apiRequest(
+      "/contacts/bulk",
+      { method: "POST", body: JSON.stringify({ contacts: importedList }) },
+      "Bulk import failed. Backend server is unreachable."
+    );
+    if (res) fetchAllData();
   };
 
   const handleUpdateContact = async (id, updated) => {
-    try {
-      const res = await fetch(`${API_URL}/contacts/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updated),
-      });
-      if (res.ok) fetchAllData();
-    } catch {
-      setServerError("Failed to update contact.");
-    }
+    const res = await apiRequest(
+      `/contacts/${id}`,
+      { method: "PUT", body: JSON.stringify(updated) },
+      "Failed to update contact."
+    );
+    if (res) fetchAllData();
   };
 
   const handleDeleteContact = async (id) => {
-    try {
-      const res = await fetch(`${API_URL}/contacts/${id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) fetchAllData();
-    } catch {
-      setServerError("Failed to remove contact.");
-    }
+    const res = await apiRequest(
+      `/contacts/${id}`,
+      { method: "DELETE" },
+      "Failed to remove contact."
+    );
+    if (res) fetchAllData();
   };
 
+  // Automation & Logs Handlers
   const handleToggleBot = async () => {
-    try {
-      const res = await fetch(`${API_URL}/settings/auto-reply`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !autoReply }),
-      });
-      if (res.ok) setAutoReply((prev) => !prev);
-    } catch {
-      // Ignore
-    }
+    const res = await apiRequest("/settings/auto-reply", {
+      method: "POST",
+      body: JSON.stringify({ enabled: !autoReply }),
+    });
+    if (res) setAutoReply((prev) => !prev);
   };
 
   const handleToggleAutoWishes = async () => {
-    try {
-      const res = await fetch(`${API_URL}/settings/auto-wishes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !autoPosterWishes }),
-      });
-      if (res.ok) setAutoPosterWishes((prev) => !prev);
-    } catch {
-      // Ignore
-    }
+    const res = await apiRequest("/settings/auto-wishes", {
+      method: "POST",
+      body: JSON.stringify({ enabled: !autoPosterWishes }),
+    });
+    if (res) setAutoPosterWishes((prev) => !prev);
   };
 
   const handleClearLogs = async () => {
-    try {
-      const res = await fetch(`${API_URL}/logs`, { method: "DELETE" });
-      if (res.ok) setLogs([]);
-    } catch {
-      // Ignore
-    }
+    const res = await apiRequest("/logs", { method: "DELETE" });
+    if (res) setLogs([]);
   };
 
-  const openComposer = (targetList, label, campaign = "") => {
-    setModalRecipients(targetList);
-    setModalGroupLabel(label);
-    setModalCampaign(campaign);
-    setModalOpen(true);
+  // Message Modal Handlers
+  const openComposer = (recipients, groupLabel, campaign = "", posterUrl = "") => {
+    setModal({ isOpen: true, recipients, groupLabel, campaign, posterUrl });
   };
+
+  const closeComposer = () => setModal(INITIAL_MODAL_STATE);
 
   const handleSendMessages = async (payload) => {
-    setModalOpen(false);
-    try {
-      await fetch(`${API_URL}/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      fetchAllData();
-    } catch {
-      setServerError("Failed to dispatch messages. Please check server connection.");
-    }
+    closeComposer();
+    const res = await apiRequest(
+      "/send",
+      { method: "POST", body: JSON.stringify(payload) },
+      "Failed to dispatch messages. Please check server connection."
+    );
+    if (res) fetchAllData();
   };
 
   const handleScheduleMessages = async (payload) => {
-    setModalOpen(false);
-    try {
-      await fetch(`${API_URL}/schedules`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      fetchAllData();
-    } catch {
-      setServerError("Failed to schedule campaign.");
-    }
+    closeComposer();
+    const res = await apiRequest(
+      "/schedules",
+      { method: "POST", body: JSON.stringify(payload) },
+      "Failed to schedule campaign."
+    );
+    if (res) fetchAllData();
   };
 
-  if (!user) {
-    return <AuthPortal onLoginSuccess={handleLoginSuccess} />;
-  }
+  // Early Gateways
+  if (!user) return <AuthPortal onLoginSuccess={handleLoginSuccess} />;
 
   if (!setupDone) {
     return (
@@ -247,17 +244,12 @@ export default function App() {
     );
   }
 
-  const NAV_ITEMS = [
-    { id: "dashboard", label: "Dashboard Overview" },
-    { id: "contacts", label: "Contacts & Add Member" },
-    { id: "posters", label: "Poster Studio" },
-    { id: "automation", label: "Automation & Queue" },
-    { id: "reports", label: "Delivery Reports" },
-  ];
+  const activeNavLabel =
+    NAV_ITEMS.find((item) => item.id === activeTab)?.label || "Dashboard";
 
   return (
     <div className="portal-shell">
-      {/* Corporate Navy Blue Sidebar */}
+      {/* Sidebar */}
       <aside className="portal-sidebar">
         <div>
           <div className="sidebar-brand">
@@ -312,13 +304,11 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Workspace */}
+      {/* Main Content */}
       <main className="portal-main">
         <header className="topbar-header">
           <div className="topbar-title">
-            <h2>
-              {NAV_ITEMS.find((n) => n.id === activeTab)?.label || "Dashboard"}
-            </h2>
+            <h2>{activeNavLabel}</h2>
             <span>
               Vikas Nagar (VNC) • Raghubir Nagar (RNC) • Dwarka (SPK) • Nangloi (NC)
             </span>
@@ -338,11 +328,7 @@ export default function App() {
             >
               Broadcast All ({contacts.length})
             </button>
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={handleLogout}
-            >
+            <button type="button" className="btn-danger" onClick={handleLogout}>
               Logout
             </button>
           </div>
@@ -351,10 +337,6 @@ export default function App() {
         <div className="content-container">
           {serverError && <div className="auth-error">{serverError}</div>}
 
-          {/* ========================================================== */}
-          {/* 1. DASHBOARD VIEW (All sections + 2D Charts ONLY here,     */}
-          {/*    NO Add Contact form here)                               */}
-          {/* ========================================================== */}
           {activeTab === "dashboard" && (
             <div className="motion-section">
               <AdminStatsBar
@@ -363,20 +345,14 @@ export default function App() {
                 schedules={schedules}
                 waReady={waReady}
               />
-
-              {/* Charts appear ONLY in Dashboard */}
               <Analytics3DCharts contacts={contacts} logs={logs} />
-
               <ContactDirectory
                 contacts={contacts}
                 onDelete={handleDeleteContact}
                 onUpdate={handleUpdateContact}
-                onMessageSingle={(member) =>
-                  openComposer([member], member.name)
-                }
+                onMessageSingle={(member) => openComposer([member], member.name)}
                 onMessageFiltered={(list, label) => openComposer(list, label)}
               />
-
               <AutomationPanel
                 waReady={waReady}
                 qrImage={qrImage}
@@ -388,14 +364,10 @@ export default function App() {
                 onToggleAutoWishes={handleToggleAutoWishes}
                 onRefreshData={fetchAllData}
               />
-
               <DeliveryLogsTable logs={logs} onClearLogs={handleClearLogs} />
             </div>
           )}
 
-          {/* ========================================================== */}
-          {/* 2. CONTACTS TAB (Add New Contact form + Directory ONLY)    */}
-          {/* ========================================================== */}
           {activeTab === "contacts" && (
             <div
               className="motion-section"
@@ -410,36 +382,27 @@ export default function App() {
                 onAddContact={handleAddContact}
                 onBulkImport={handleBulkImport}
               />
-
               <ContactDirectory
                 contacts={contacts}
                 onDelete={handleDeleteContact}
                 onUpdate={handleUpdateContact}
-                onMessageSingle={(member) =>
-                  openComposer([member], member.name)
-                }
+                onMessageSingle={(member) => openComposer([member], member.name)}
                 onMessageFiltered={(list, label) => openComposer(list, label)}
               />
             </div>
           )}
 
-          {/* ========================================================== */}
-          {/* 3. POSTER STUDIO TAB                                       */}
-          {/* ========================================================== */}
           {activeTab === "posters" && (
             <div className="motion-section">
               <PosterStudio
                 contacts={contacts}
                 onSendWithPoster={(posterUrl, title, targetList) =>
-                  openComposer(targetList, title, title)
+                  openComposer(targetList, title, title, posterUrl)
                 }
               />
             </div>
           )}
 
-          {/* ========================================================== */}
-          {/* 4. AUTOMATION TAB                                          */}
-          {/* ========================================================== */}
           {activeTab === "automation" && (
             <div className="motion-section">
               <AutomationPanel
@@ -456,9 +419,6 @@ export default function App() {
             </div>
           )}
 
-          {/* ========================================================== */}
-          {/* 5. DELIVERY REPORTS TAB                                    */}
-          {/* ========================================================== */}
           {activeTab === "reports" && (
             <div className="motion-section">
               <DeliveryLogsTable logs={logs} onClearLogs={handleClearLogs} />
@@ -468,15 +428,15 @@ export default function App() {
       </main>
 
       <MessageModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        recipients={modalRecipients}
-        groupLabel={modalGroupLabel}
-        initialCampaign={modalCampaign}
+        isOpen={modal.isOpen}
+        onClose={closeComposer}
+        recipients={modal.recipients}
+        groupLabel={modal.groupLabel}
+        initialCampaign={modal.campaign}
+        initialPosterUrl={modal.posterUrl}
         onSend={handleSendMessages}
         onSchedule={handleScheduleMessages}
       />
     </div>
   );
 }
-
